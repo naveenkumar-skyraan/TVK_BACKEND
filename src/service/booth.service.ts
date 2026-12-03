@@ -263,10 +263,7 @@ async createBooth(data: IBooth): Promise<ResponseFormate> {
 
   } catch (error: any) {
 
-    console.error(
-      "Error in fetching booths:",
-      error
-    );
+    
 
     return ResponseBuilder.Failure(
       0,

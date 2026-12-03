@@ -277,7 +277,7 @@ export class VillageService {
         },
       ]);
     } catch (error: any) {
-      console.error("Village getAll error:", error);
+      
 
       return ResponseBuilder.Failure(0, "Error while fetching village", [
         error.message,

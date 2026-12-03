@@ -5,6 +5,8 @@ export interface IUser{
     mobile:number,
     password:string,
     name:string,
+    email?:string,
+    employeeCode?:string,
     image:string,
     role:string,
     userRole:string,

@@ -1163,7 +1163,7 @@ async getUser(search?: string,role?: string,limit: number = 10,offset: number = 
         );
 
     } catch (error: any) {
-        console.error("Get users error:", error);
+        
 
         return ResponseBuilder.Failure(
             0,

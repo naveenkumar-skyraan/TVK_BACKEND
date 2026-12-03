@@ -15,6 +15,16 @@ const userSchema = new Schema<IUser>({
     type: String,
     required: true,
   },
+  email: {
+    type: String,
+    trim: true,
+    lowercase: true,
+  },
+  employeeCode: {
+    type: String,
+    trim: true,
+    uppercase: true,
+  },
   role:{
     type:String,
     required:true

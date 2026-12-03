@@ -15,11 +15,19 @@ import routerVillage from "./router/village.Router.js";
 import { AuthClass } from "./middleware/auth.middleware.js";
 import cors from 'cors'
 import routerAdmin from "./router/admin.Router.js";
+import taskRouter from "./router/task.Router.js";
+import { initializeTaskDatabase } from "./db/taskDatabase.js";
+import { initializeUserModulesDatabase } from "./db/userModulesDatabase.js";
+import attendanceRouter from "./router/attendance.Router.js";
+import noteRouter from "./router/note.Router.js";
+import calendarRouter from "./router/calendar.Router.js";
+import peopleIssueRouter from "./router/peopleIssue.Router.js";
+import { initializePeopleIssuesDatabase } from "./db/peopleIssuesDatabase.js";
+import { startAttendanceAutoClockOutScheduler } from "./service/attendanceAutoClockOut.service.js";
 dotenv.config()
 const app = express()
 const port = process.env.PORT
 
-db()
 
 
 app.use(express.json())
@@ -36,9 +44,39 @@ app.use("/district",routerDistrict)
 app.use("/panjayth",routerPanjayth)
 app.use('/village',routerVillage)
 app.use('/admin',routerAdmin)
+app.use('/task', taskRouter)
+app.use('/attendance', attendanceRouter)
+app.use('/notes', noteRouter)
+app.use('/calendar', calendarRouter)
+app.use('/people-issues', peopleIssueRouter)
 app.use("/",express.static("uploads"))
 
+const startServer = async () => {
+  await db();
+  try {
+    await initializeTaskDatabase();
+  } catch (error) {
+    
+  }
+  let userModulesReady = false;
+  try {
+    await initializeUserModulesDatabase();
+    userModulesReady = true;
+  } catch (error) {
+    
+  }
+  if (userModulesReady) startAttendanceAutoClockOutScheduler();
+  try {
+    await initializePeopleIssuesDatabase();
+  } catch (error) {
+    
+  }
+  app.listen(port,()=>{
+    console.log(`Server is on port ${port}`)
+  });
+};
 
-app.listen(port,()=>{
-  console.log(`Server is on port http://localhost:${port}`)
-})
+startServer().catch((error) => {
+  
+  process.exit(1);
+});

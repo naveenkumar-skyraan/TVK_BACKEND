@@ -29,7 +29,7 @@ const storage: StorageEngine = multer.diskStorage({
 export const uploadUserImage = multer({
   storage,
   limits: {
-    fileSize: 100 * 1024 * 1024,
+    fileSize: 100 * 1024 * 1024, // 100 MB for user and member profile images
   },
 }).fields([
   { name: "userImage", maxCount: 1 },

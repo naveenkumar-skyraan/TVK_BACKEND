@@ -221,7 +221,7 @@ async getAllPanjayth(
       ],
     );
   } catch (error: any) {
-    console.error("Panjayth getAll error:", error);
+    
 
     return ResponseBuilder.Failure(
       0,

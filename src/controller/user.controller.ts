@@ -54,7 +54,7 @@ export class UserController {
     const create = await this.UserService.createUser(data);
     return res.status(200).json(create);
   } catch (error: any) {
-    console.log('error', error)
+    
     return res.status(400).json(
       ResponseBuilder.Failure(0, "Internal Server Error", [error.message]),
     );

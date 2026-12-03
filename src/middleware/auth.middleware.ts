@@ -34,20 +34,20 @@ export class AuthClass {
 
   authMiddelware: RequestHandler = async (req, res, next) => {
     try {
-      const authHeader = req.headers.authorization;
+      const authHeader = req.get("authorization") || req.headers.authorization;
       if (!authHeader) {
-        return res.status(301).json({
+        return res.status(401).json({
           status: 0,
-          message: "No JWT provided",
+          message: "Authorization header is missing. Send the JWT as: Bearer <token>",
           data: [],
         });
       }
 
-      const token = authHeader.split(" ")[1];
-      if (!token) {
-        return res.status(301).json({
+      const [scheme, token, ...extraParts] = authHeader.trim().split(/\s+/);
+      if (scheme?.toLowerCase() !== "bearer" || !token || extraParts.length > 0) {
+        return res.status(401).json({
           status: 0,
-          message: "Invalid JWT provided",
+          message: "Invalid Authorization header. Expected: Bearer <token>",
           data: [],
         });
       }
