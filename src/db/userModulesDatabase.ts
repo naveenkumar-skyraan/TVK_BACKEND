@@ -32,8 +32,8 @@ const seedGlobalAttendancePolicy = async (AttendancePolicyModel: mongoose.Model<
 };
 
 export const initializeUserModulesDatabase = async (): Promise<void> => {
-  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== "tvk") {
-    throw new Error("Attendance, Notes and Attendance Policies must use the active primary tvk database connection");
+  if (mongoose.connection.readyState !== 1) {
+    throw new Error("Attendance, Notes and Attendance Policies require the primary MongoDB connection to be ready");
   }
   if (userModulesDatabaseInitialized) return;
   if (initializationPromise) return initializationPromise;

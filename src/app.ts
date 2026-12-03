@@ -56,20 +56,20 @@ const startServer = async () => {
   try {
     await initializeTaskDatabase();
   } catch (error) {
-    
+    console.error("Task module database initialization failed:", error);
   }
   let userModulesReady = false;
   try {
     await initializeUserModulesDatabase();
     userModulesReady = true;
   } catch (error) {
-    
+    console.error("Attendance, Notes and Attendance Policies database initialization failed:", error);
   }
   if (userModulesReady) startAttendanceAutoClockOutScheduler();
   try {
     await initializePeopleIssuesDatabase();
   } catch (error) {
-    
+    console.error("People Issues database initialization failed:", error);
   }
   app.listen(port,()=>{
     console.log(`Server is on port ${port}`)
@@ -77,6 +77,6 @@ const startServer = async () => {
 };
 
 startServer().catch((error) => {
-  
+  console.error("Server startup failed:", error);
   process.exit(1);
 });

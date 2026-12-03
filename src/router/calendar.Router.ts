@@ -10,7 +10,7 @@ const authClass = new AuthClass();
 const controller = new CalendarController();
 
 calendarRouter.use((_req, res, next) => {
-  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== "tvk" || !userModulesDatabaseInitialized) {
+  if (mongoose.connection.readyState !== 1 || !userModulesDatabaseInitialized) {
     return res.status(503).json({ status: 0, message: "Calendar service is temporarily unavailable", data: [] });
   }
   next();

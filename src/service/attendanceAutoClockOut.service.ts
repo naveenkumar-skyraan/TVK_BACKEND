@@ -62,7 +62,7 @@ export class AttendanceAutoClockOutService {
   }
 
   async reconcileAllOverdueSessions(): Promise<void> {
-    if (schedulerRunInProgress || mongoose.connection.readyState !== 1 || mongoose.connection.name !== "tvk") return;
+    if (schedulerRunInProgress || mongoose.connection.readyState !== 1) return;
     schedulerRunInProgress = true;
     try {
       const records = await AttendanceModel.find({

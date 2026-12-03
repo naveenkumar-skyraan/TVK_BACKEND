@@ -12,7 +12,7 @@ const authClass = new AuthClass();
 const controller = new PeopleIssueController();
 
 peopleIssueRouter.use((_req, res, next) => {
-  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== "tvk" || !peopleIssuesDatabaseInitialized) {
+  if (mongoose.connection.readyState !== 1 || !peopleIssuesDatabaseInitialized) {
     return res.status(503).json({ status: 0, message: "People Issues service is temporarily unavailable", data: [] });
   }
   next();

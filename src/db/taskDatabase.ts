@@ -188,12 +188,6 @@ export const initializeTaskDatabase = async (): Promise<void> => {
     throw new Error("The primary TVK MongoDB connection is not ready");
   }
 
-  if (mongoose.connection.name !== "tvk") {
-    throw new Error(
-      `Task collections must use the tvk database, but the active database is ${mongoose.connection.name || "unknown"}`
-    );
-  }
-
   if (taskDatabaseInitialized) return;
   if (initializationPromise) return initializationPromise;
 

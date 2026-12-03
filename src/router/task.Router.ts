@@ -11,7 +11,7 @@ const taskController = new TaskController();
 const authClass = new AuthClass();
 
 taskRouter.use((_req, res, next) => {
-  if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== "tvk" || !taskDatabaseInitialized) {
+  if (mongoose.connection.readyState !== 1 || !taskDatabaseInitialized) {
     return res.status(503).json({
       status: 0,
       message: "Task service is temporarily unavailable because its database is not connected",
