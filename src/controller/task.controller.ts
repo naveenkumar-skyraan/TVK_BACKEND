@@ -1,0 +1,164 @@
+import type { RequestHandler } from "express";
+import path from "node:path";
+import { TaskService, removeUploadedFiles } from "../service/task.service.js";
+
+const getFiles = (req: any): Express.Multer.File[] =>
+  Array.isArray(req.files) ? req.files as Express.Multer.File[] : [];
+
+export class TaskController {
+  private taskService = new TaskService();
+
+  getEmployeeOptions: RequestHandler = async (req, res) => {
+    const result = await this.taskService.getEmployeeOptions(
+      String(req.body?.search || ""),
+      Number(req.body?.page || 1),
+      Number(req.body?.limit || 20)
+    );
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  createTask: RequestHandler = async (req, res) => {
+    const files = getFiles(req);
+    try {
+      const result = await this.taskService.createTask(req.body, req.user!.id, files);
+      if (!result.status) removeUploadedFiles(files);
+      return res.status(result.status ? 201 : 400).json(result);
+    } catch (error: any) {
+      removeUploadedFiles(files);
+      return res.status(500).json({ status: 0, message: "Unable to create task", data: [error.message] });
+    }
+  };
+
+  getAdminEmployeeProfile: RequestHandler = async (req, res) => {
+    const result = await this.taskService.getAdminEmployeeProfile(String(req.body?.employeeId || ""));
+    return res.status(result.status ? 200 : 404).json(result);
+  };
+
+  listAdminEmployeeTasks: RequestHandler = async (req, res) => {
+    const result = await this.taskService.listAdminEmployeeTasks(String(req.body?.employeeId || ""), req.body || {});
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  listAdminTasks: RequestHandler = async (req, res) => {
+    const result = await this.taskService.listAdminTasks(req.query);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  getAdminTask: RequestHandler = async (req, res) => {
+    const result = await this.taskService.getAdminTask(req.params.taskId);
+    return res.status(result.status ? 200 : 404).json(result);
+  };
+
+  updateTask: RequestHandler = async (req, res) => {
+    const files = getFiles(req);
+    const result = await this.taskService.updateTask(req.params.taskId, req.body, req.user!.id, files);
+    if (!result.status) removeUploadedFiles(files);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  addAssignments: RequestHandler = async (req, res) => {
+    const result = await this.taskService.addAssignments(
+      req.params.taskId,
+      req.body.employeeIds,
+      req.user!.id
+    );
+    return res.status(result.status ? 201 : 400).json(result);
+  };
+
+  reassignTask: RequestHandler = async (req, res) => {
+    const result = await this.taskService.reassignTask(req.params.taskId, req.body || {}, req.user!.id);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  reassignEmployee: RequestHandler = async (req, res) => {
+    const result = await this.taskService.reassignEmployee(
+      req.params.assignmentId,
+      req.user!.id,
+      String(req.body?.revisionReason || "")
+    );
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  listEmployeeTasks: RequestHandler = async (req, res) => {
+    const result = await this.taskService.listEmployeeTasks(req.user!.id, req.query);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  getEmployeeTask: RequestHandler = async (req, res) => {
+    const result = await this.taskService.getEmployeeTask(req.params.assignmentId, req.user!.id);
+    return res.status(result.status ? 200 : 404).json(result);
+  };
+
+  submitTask: RequestHandler = async (req, res) => {
+    const files = getFiles(req);
+    const result = await this.taskService.submitTask(
+      req.params.assignmentId,
+      req.user!.id,
+      req.body.completionDescription,
+      files
+    );
+    if (!result.status) removeUploadedFiles(files);
+    return res.status(result.status ? 201 : 400).json(result);
+  };
+
+  listAssignmentSubmissions: RequestHandler = async (req, res) => {
+    const isAdmin = req.user?.role === "Admin";
+    const result = await this.taskService.listAssignmentSubmissions(
+      req.params.assignmentId,
+      req.user!.id,
+      isAdmin
+    );
+    return res.status(result.status ? 200 : 403).json(result);
+  };
+
+  listTaskNotifications: RequestHandler = async (req, res) => {
+    const result = await this.taskService.listTaskNotifications(req.user!.id, req.query);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  markTaskNotificationRead: RequestHandler = async (req, res) => {
+    const result = await this.taskService.markTaskNotificationRead(req.user!.id, req.params.notificationId);
+    return res.status(result.status ? 200 : 404).json(result);
+  };
+
+  reviewSubmission: RequestHandler = async (req, res) => {
+    const result = await this.taskService.reviewSubmission(
+      req.params.assignmentId,
+      String(req.body.submissionId || ""),
+      String(req.body.action || ""),
+      String(req.body.rejectionReason || ""),
+      req.user!.id
+    );
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  getDocument: RequestHandler = async (req, res) => {
+    const result = await this.taskService.getDocument(
+      req.params.documentId,
+      req.user!.id,
+      req.user?.role === "Admin"
+    );
+
+    if (!result.status || !result.document) {
+      return res.status(404).json({ status: 0, message: result.message || "Document not found", data: [] });
+    }
+
+    const privateRoot = path.resolve(process.cwd(), "private_uploads", "tasks");
+    const filePath = path.resolve(result.document.storagePath);
+    if (!filePath.startsWith(`${privateRoot}${path.sep}`)) {
+      return res.status(403).json({ status: 0, message: "Document path is not permitted", data: [] });
+    }
+
+    res.setHeader("Content-Type", result.document.mimeType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    const disposition = String(req.query.download || "") === "true" ? "attachment" : "inline";
+    const filename = encodeURIComponent(result.document.originalName || "document");
+    res.setHeader("Content-Disposition", `${disposition}; filename*=UTF-8''${filename}`);
+
+    return res.sendFile(filePath, (error) => {
+      if (error && !res.headersSent) {
+        res.status(404).json({ status: 0, message: "Document file is unavailable", data: [] });
+      }
+    });
+  };
+}

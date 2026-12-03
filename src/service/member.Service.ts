@@ -74,7 +74,7 @@ export class MemberService {
 
   async createMember(data: IMembers, user: IUser): Promise<ResponseFormate> {
     try {
-      console.log("data", data);
+      
 
       if (data._id) {
         const updateData = { ...data };
@@ -2539,7 +2539,7 @@ export class MemberService {
         },
       ]);
     } catch (error: any) {
-      console.error("Error in Fetching Members:", error);
+      
 
       return ResponseBuilder.Failure(0, "Error in Fetching Members", [
         error.message,
@@ -3138,7 +3138,7 @@ export class MemberService {
     user: IUser,
   ): Promise<ResponseFormate> {
     try {
-      console.log("data", data.id);
+      
       const member = await membersSchema.findByIdAndUpdate(
         data.id,
         {
@@ -3167,7 +3167,7 @@ export class MemberService {
         [member],
       );
     } catch (error) {
-      console.error(error);
+      
 
       return ResponseBuilder.Failure(0, "Failed to mark member as inactive", [
         error.message,
@@ -3249,7 +3249,7 @@ export class MemberService {
 
       return null;
     } catch (error) {
-      console.error("Create search history error:", error);
+      
 
       return null;
     }
@@ -3339,7 +3339,7 @@ export class MemberService {
         data: result,
       };
     } catch (error) {
-      console.error("Last 10 days activity error:", error);
+      
 
       return {
         success: false,
@@ -3518,7 +3518,7 @@ export class MemberService {
         },
       };
     } catch (error) {
-      console.error("Get member activity error:", error);
+      
 
       return {
         success: false,

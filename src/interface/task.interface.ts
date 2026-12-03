@@ -1,0 +1,67 @@
+import type { Types } from "mongoose";
+
+export type TaskAssignmentStatus =
+  | "Upcoming"
+  | "In Progress"
+  | "Submitted"
+  | "Rejected"
+  | "Completed"
+  | "Reassigned";
+
+export type TaskSubmissionStatus = "Submitted" | "Approved" | "Rejected" | "Revision Requested";
+export type TaskAssignmentType = "Primary" | "Additional";
+
+export interface ITaskDocument {
+  _id?: Types.ObjectId;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  size: number;
+  storagePath: string;
+  uploadedBy: Types.ObjectId;
+  uploadedAt: Date;
+}
+
+export interface ITask {
+  title: string;
+  description: string;
+  startDate: Date;
+  endDate: Date;
+  startDateKey: string;
+  endDateKey: string;
+  createdBy: Types.ObjectId;
+  documents: ITaskDocument[];
+}
+
+export interface ITaskAssignment {
+  taskId: Types.ObjectId;
+  employeeId: Types.ObjectId;
+  assignmentType: TaskAssignmentType;
+  assignedBy: Types.ObjectId;
+  status: TaskAssignmentStatus;
+  isActive?: boolean;
+  latestSubmissionId?: Types.ObjectId;
+  assignedStartDate?: Date;
+  assignedEndDate?: Date;
+  assignedStartDateKey?: string;
+  assignedEndDateKey?: string;
+  statusBeforeReassignment?: Exclude<TaskAssignmentStatus, "Reassigned">;
+  reassignedAt?: Date;
+  reassignedBy?: Types.ObjectId;
+  reassignmentMessage?: string;
+}
+
+export interface ITaskSubmission {
+  taskId: Types.ObjectId;
+  assignmentId: Types.ObjectId;
+  employeeId: Types.ObjectId;
+  version: number;
+  completionDescription: string;
+  documents: ITaskDocument[];
+  status: TaskSubmissionStatus;
+  rejectionReason?: string;
+  revisionReason?: string;
+  reviewedBy?: Types.ObjectId;
+  reviewedAt?: Date;
+  submittedAt: Date;
+}

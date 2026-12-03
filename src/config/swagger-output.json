@@ -1,8 +1,7 @@
 {
   "swagger": "2.0",
   "info": {
-    "title": "My API",
-    "description": "Description",
+    "title": "TVK Backend API",
     "version": "1.0.0"
   },
   "host": "localhost:5067",
@@ -986,6 +985,19 @@
               "type": "string"
             },
             "description": "Array of Panjayath ObjectIds"
+          },
+          {
+            "name": "email",
+            "in": "formData",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "name": "employeeCode",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "description": "Optional employee display code, e.g. TVK001"
           }
         ],
         "responses": {
@@ -1916,7 +1928,32 @@
         "description": "Download the caste CSV upload template",
         "responses": {
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "integer",
+                  "example": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "examples": {
+              "application/json": {
+                "status": 0,
+                "message": "Forbidden",
+                "data": []
+              }
+            }
           }
         }
       }
@@ -1929,10 +1966,60 @@
         "description": "Bulk upload caste records",
         "responses": {
           "400": {
-            "description": "Bad Request"
+            "description": "Bad Request",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "integer",
+                  "example": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "examples": {
+              "application/json": {
+                "status": 0,
+                "message": "Bad Request",
+                "data": []
+              }
+            }
           },
           "403": {
-            "description": "Forbidden"
+            "description": "Forbidden",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "integer",
+                  "example": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "examples": {
+              "application/json": {
+                "status": 0,
+                "message": "Forbidden",
+                "data": []
+              }
+            }
           }
         }
       }
@@ -2014,11 +2101,3398 @@
           }
         }
       }
+    },
+    "/task/admin/user-options": {
+      "post": {
+        "tags": [
+          "Task Admin"
+        ],
+        "summary": "Search users available for task assignment",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "string",
+                  "example": "Karthi"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Example shows the returned data structure; actual records depend on the authenticated user and database.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Employees fetched successfully",
+                "data": [
+                  {
+                    "employees": [
+                      {
+                        "_id": "64f000000000000000000001",
+                        "name": "Karthi",
+                        "mobile": 9876543210,
+                        "role": "User",
+                        "userRole": "Field Coordinator",
+                        "image": "/uploads/profile/karthi.jpg",
+                        "employeeCode": "EMP001"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid search or pagination values"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Active admin access is required"
+          },
+          "503": {
+            "description": "Task database unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/task/admin/tasks": {
+      "post": {
+        "tags": [
+          "Task Admin"
+        ],
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "title",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "Repair damaged road"
+          },
+          {
+            "name": "description",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "Inspect and repair the damaged road near the government school"
+          },
+          {
+            "name": "startDate",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-03"
+          },
+          {
+            "name": "endDate",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-10"
+          },
+          {
+            "name": "primaryEmployeeId",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000001"
+          },
+          {
+            "name": "additionalEmployeeIds",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "[\"64f000000000000000000002\"]"
+          },
+          {
+            "name": "documents",
+            "in": "formData",
+            "required": true,
+            "type": "file"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          },
+          "201": {
+            "description": "Task created with one primary and optional additional employee assignments.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task created and assigned successfully",
+                "data": [
+                  {
+                    "task": {
+                      "_id": "64f000000000000000000020",
+                      "title": "Street Light Repair",
+                      "description": "Inspect and report damaged street lights.",
+                      "startDate": "2026-12-01T00:00:00.000Z",
+                      "endDate": "2026-12-10T00:00:00.000Z",
+                      "documents": [],
+                      "startDateKey": "2026-12-01",
+                      "endDateKey": "2026-12-10"
+                    },
+                    "assignments": [
+                      {
+                        "_id": "64f000000000000000000010",
+                        "taskId": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "isActive": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Create a task and assign it to users"
+      },
+      "get": {
+        "tags": [
+          "Task Admin"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 1
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 20
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "All",
+            "description": "Status values: All, Upcoming, In Progress, Submitted, Rejected, Completed."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "road"
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Example shows the returned data structure; actual records depend on the authenticated user and database.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Tasks fetched successfully",
+                "data": [
+                  {
+                    "tasks": [
+                      {
+                        "_id": "64f000000000000000000020",
+                        "title": "Street Light Repair",
+                        "description": "Inspect and report damaged street lights.",
+                        "employeeCount": 2,
+                        "completedCount": 1,
+                        "statusCounts": {
+                          "Upcoming": 0,
+                          "In Progress": 1,
+                          "Submitted": 0,
+                          "Rejected": 0,
+                          "Completed": 1
+                        },
+                        "assignments": []
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "List tasks with optional filters and pagination"
+      }
+    },
+    "/task/admin/tasks/{taskId}": {
+      "get": {
+        "tags": [
+          "Task Admin"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns task details, all current and historical assignments, employee details and status counts. Use assignment.isActive to distinguish current assignees from transferred history.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task details fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000020",
+                    "title": "Street Light Repair",
+                    "description": "Inspect and report damaged street lights.",
+                    "employeeCount": 2,
+                    "completedCount": 1,
+                    "statusCounts": {
+                      "Upcoming": 0,
+                      "In Progress": 1,
+                      "Submitted": 0,
+                      "Rejected": 0,
+                      "Completed": 1
+                    },
+                    "assignments": [
+                      {
+                        "_id": "64f000000000000000000021",
+                        "employeeId": "64f000000000000000000001",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "isActive": true,
+                        "employee": {
+                          "name": "Arun Kumar"
+                        }
+                      },
+                      {
+                        "_id": "64f000000000000000000022",
+                        "employeeId": "64f000000000000000000004",
+                        "assignmentType": "Additional",
+                        "status": "Reassigned",
+                        "isActive": false,
+                        "statusBeforeReassignment": "In Progress",
+                        "employee": {
+                          "name": "Karthi"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Get task details and its assignments"
+      },
+      "put": {
+        "tags": [
+          "Task Admin"
+        ],
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          },
+          {
+            "name": "title",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "Updated road repair task."
+          },
+          {
+            "name": "description",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "Inspect the repaired road again."
+          },
+          {
+            "name": "startDate",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-04"
+          },
+          {
+            "name": "endDate",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          {
+            "name": "documents",
+            "in": "formData",
+            "required": false,
+            "type": "file"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated task record. Newly uploaded documents are appended to the existing documents.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task updated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000020",
+                    "title": "Street Light Repair",
+                    "description": "Updated task description.",
+                    "startDate": "2026-12-01T00:00:00.000Z",
+                    "endDate": "2026-12-10T00:00:00.000Z",
+                    "documents": [],
+                    "startDateKey": "2026-12-01",
+                    "endDateKey": "2026-12-10"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Update task details and optionally add documents"
+      }
+    },
+    "/task/admin/tasks/{taskId}/assignments": {
+      "post": {
+        "tags": [
+          "Task Admin"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeIds": {
+                  "type": "array",
+                  "example": [
+                    "64f000000000000000000002",
+                    "64f000000000000000000003"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          },
+          "201": {
+            "description": "Employees assigned successfully.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Employees assigned successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000011",
+                    "taskId": "64f000000000000000000020",
+                    "employeeId": "64f000000000000000000002",
+                    "assignmentType": "Additional",
+                    "status": "In Progress",
+                    "isActive": true
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Assign an existing task to additional users"
+      }
+    },
+    "/task/admin/assignments/{assignmentId}/reassign": {
+      "put": {
+        "tags": [
+          "Task Admin"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "revisionReason": {
+                  "type": "string",
+                  "example": "Please attach a clearer photograph."
+                }
+              }
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Same employee assignment moved back to In Progress and latest submission marked Revision Requested.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task sent back to the same employee for revision",
+                "data": [
+                  {
+                    "assignment": {
+                      "_id": "64f000000000000000000010",
+                      "employeeId": "64f000000000000000000001",
+                      "status": "In Progress",
+                      "isActive": true
+                    },
+                    "submission": {
+                      "_id": "64f000000000000000000030",
+                      "version": 1,
+                      "status": "Revision Requested",
+                      "revisionReason": "Please correct the submitted work."
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Send a submitted task back to the same employee for revision"
+      }
+    },
+    "/task/admin/assignments/{assignmentId}/submissions": {
+      "get": {
+        "tags": [
+          "Task Admin"
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Example shows the returned data structure; actual records depend on the authenticated user and database.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Submission history fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "version": 1,
+                    "completionDescription": "Work completed.",
+                    "documents": [],
+                    "status": "Submitted",
+                    "submittedAt": "2026-12-01T12:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Get all submission versions for an assignment"
+      }
+    },
+    "/task/admin/assignments/{assignmentId}/review": {
+      "post": {
+        "tags": [
+          "Task Admin"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "submissionId": {
+                  "type": "string",
+                  "example": "64f000000000000000000030"
+                },
+                "action": {
+                  "type": "string",
+                  "example": "reject"
+                },
+                "rejectionReason": {
+                  "type": "string",
+                  "example": "The submitted proof is unclear."
+                }
+              }
+            }
+          },
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reviewed the latest submitted version. Approve completes the assignment; reject records the rejection reason.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task approved and completed successfully",
+                "data": [
+                  {
+                    "assignment": {
+                      "_id": "64f000000000000000000010",
+                      "status": "Completed"
+                    },
+                    "submission": {
+                      "_id": "64f000000000000000000030",
+                      "version": 1,
+                      "status": "Approved"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Approve or reject the latest task submission"
+      }
+    },
+    "/task/user/tasks": {
+      "get": {
+        "tags": [
+          "Task User"
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "All",
+            "description": "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, Re-assign, History."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 1
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 20
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "road"
+          },
+          {
+            "name": "fromDate",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "2026-12-01"
+          },
+          {
+            "name": "toDate",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "2026-12-31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lists active assigned tasks. Set status=History to return tasks transferred away from the employee; those rows have isHistory=true and canSubmit=false.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Your tasks fetched successfully",
+                "data": [
+                  {
+                    "tasks": [
+                      {
+                        "assignmentId": "64f000000000000000000010",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "title": "Street Light Repair",
+                        "description": "Inspect and report damaged street lights.",
+                        "startDate": "2026-12-01T00:00:00.000Z",
+                        "endDate": "2026-12-10T00:00:00.000Z",
+                        "documents": [],
+                        "startDateKey": "2026-12-01",
+                        "endDateKey": "2026-12-10",
+                        "isActive": true,
+                        "isHistory": false,
+                        "canSubmit": true,
+                        "reassignedAt": null,
+                        "reassignmentMessage": null
+                      },
+                      {
+                        "assignmentId": "64f000000000000000000022",
+                        "assignmentType": "Additional",
+                        "status": "Reassigned",
+                        "isActive": false,
+                        "isHistory": true,
+                        "canSubmit": false,
+                        "statusBeforeReassignment": "In Progress",
+                        "reassignedAt": "2026-12-03T08:00:00.000Z",
+                        "reassignmentMessage": "This task has been transferred. You can no longer continue or submit this task.",
+                        "title": "Street Light Repair",
+                        "description": "Inspect and report damaged street lights.",
+                        "startDate": "2026-12-01T00:00:00.000Z",
+                        "endDate": "2026-12-10T00:00:00.000Z",
+                        "startDateKey": "2026-12-01",
+                        "endDateKey": "2026-12-10",
+                        "documents": []
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "List tasks assigned to the authenticated user"
+      }
+    },
+    "/task/user/tasks/{assignmentId}": {
+      "get": {
+        "tags": [
+          "Task User"
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the assigned task or a transferred task in read-only history. A transferred task has isHistory=true and canSubmit=false.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task details fetched successfully",
+                "data": [
+                  {
+                    "assignment": {
+                      "_id": "64f000000000000000000010",
+                      "assignmentType": "Primary",
+                      "status": "Reassigned",
+                      "isActive": false,
+                      "statusBeforeReassignment": "In Progress",
+                      "reassignedAt": "2026-12-03T08:00:00.000Z"
+                    },
+                    "task": {
+                      "_id": "64f000000000000000000020",
+                      "title": "Street Light Repair",
+                      "description": "Inspect and report damaged street lights.",
+                      "documents": []
+                    },
+                    "assignedBy": {
+                      "name": "Admin"
+                    },
+                    "createdBy": {
+                      "name": "Admin"
+                    },
+                    "latestSubmission": null,
+                    "isHistory": true,
+                    "canSubmit": false,
+                    "reassignmentMessage": "This task has been transferred. You can no longer continue or submit this task."
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Get details of one assigned task"
+      }
+    },
+    "/task/user/tasks/{assignmentId}/submissions": {
+      "get": {
+        "tags": [
+          "Task User"
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Example shows the returned data structure; actual records depend on the authenticated user and database.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Submission history fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "version": 1,
+                    "completionDescription": "Work completed.",
+                    "documents": [],
+                    "status": "Submitted",
+                    "submittedAt": "2026-12-01T12:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Get submission history for an assigned task"
+      },
+      "post": {
+        "tags": [
+          "Task User"
+        ],
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          },
+          {
+            "name": "completionDescription",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "The road inspection and repair work has been completed."
+          },
+          {
+            "name": "documents",
+            "in": "formData",
+            "required": false,
+            "type": "file"
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated account does not have permission for this operation."
+          },
+          "201": {
+            "description": "Task submitted successfully.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task submitted successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "taskId": "64f000000000000000000020",
+                    "assignmentId": "64f000000000000000000010",
+                    "version": 1,
+                    "completionDescription": "Replaced the damaged street light and tested it.",
+                    "documents": [],
+                    "status": "Submitted",
+                    "submittedAt": "2026-12-01T12:00:00.000Z"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "produces": [
+          "application/json"
+        ],
+        "summary": "Submit task completion details and proof files"
+      }
+    },
+    "/task/documents/{documentId}": {
+      "get": {
+        "tags": [
+          "Task User"
+        ],
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000040"
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "example": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Binary file response. The Content-Type matches the stored file MIME type. Content-Disposition is inline by default or attachment when download=true."
+          },
+          "400": {
+            "description": "Request validation failed. Check the message and correct the supplied fields."
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "The authenticated employee is not assigned to the task."
+          },
+          "404": {
+            "description": "Document ID is invalid or the file is unavailable."
+          }
+        },
+        "produces": [
+          "application/pdf",
+          "image/jpeg",
+          "image/png",
+          "application/octet-stream"
+        ],
+        "summary": "Preview or download an authorized task document"
+      }
+    },
+    "/task/admin/users/profile": {
+      "post": {
+        "tags": [
+          "Task Admin"
+        ],
+        "summary": "Get one user profile for task administration",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Example shows the returned data structure; actual records depend on the authenticated user and database.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Employee profile fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "_id": "64f000000000000000000001",
+                      "employeeId": "64f000000000000000000001",
+                      "name": "Karthi",
+                      "mobile": 9876543210,
+                      "userRole": "Field Coordinator",
+                      "email": "karthi@example.com",
+                      "employeeCode": "EMP001",
+                      "image": null,
+                      "panjaythIds": [],
+                      "panjaythNames": [],
+                      "constituencyNames": [],
+                      "districtNames": null
+                    },
+                    "taskSummary": {
+                      "employeeCount": 4,
+                      "completedCount": 1,
+                      "revisionRequestedCount": 0,
+                      "statusCounts": {
+                        "Upcoming": 1,
+                        "In Progress": 1,
+                        "Submitted": 1,
+                        "Rejected": 0,
+                        "Completed": 1
+                      }
+                    },
+                    "profileDataAvailability": {
+                      "emailAvailable": true,
+                      "employeeCodeAvailable": true
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid employee ID"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Active admin access is required"
+          },
+          "404": {
+            "description": "Employee not found"
+          },
+          "503": {
+            "description": "Task database unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/task/admin/users/tasks": {
+      "post": {
+        "tags": [
+          "Task Admin"
+        ],
+        "summary": "List tasks assigned to one user",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "status": {
+                  "type": "string",
+                  "example": "All"
+                },
+                "search": {
+                  "type": "string",
+                  "example": "road"
+                },
+                "fromDate": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "toDate": {
+                  "type": "string",
+                  "example": "2026-12-31"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response. Example shows the returned data structure; actual records depend on the authenticated user and database.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Employee tasks fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "_id": "64f000000000000000000001",
+                      "name": "Karthi",
+                      "mobile": 9876543210,
+                      "userRole": "Field Coordinator",
+                      "employeeCode": "EMP001"
+                    },
+                    "tasks": [
+                      {
+                        "assignmentId": "64f000000000000000000010",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "title": "Street Light Repair",
+                        "description": "Inspect and report damaged street lights.",
+                        "startDate": "2026-12-01T00:00:00.000Z",
+                        "endDate": "2026-12-10T00:00:00.000Z",
+                        "startDateKey": "2026-12-01",
+                        "endDateKey": "2026-12-10"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid employee ID, status filter or date filter"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Active admin access is required"
+          },
+          "404": {
+            "description": "Employee not found"
+          },
+          "503": {
+            "description": "Task database unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/status": {
+      "post": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Check current employee clock-in/clock-out status",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Current employee attendance state.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Current attendance status fetched successfully",
+                "data": [
+                  {
+                    "currentStatus": "CLOCKED_IN",
+                    "isClockedIn": true,
+                    "activeClockInAt": 1796095800000,
+                    "elapsedMilliseconds": 3600000,
+                    "activeDateKey": "2026-12-01",
+                    "lastActionAt": 1796095800000,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "18:00",
+                    "scheduledAutoClockOutAt": 1796128200000,
+                    "attendancePolicy": {
+                      "scope": "GLOBAL"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer JWT."
+          },
+          "403": {
+            "description": "Authenticated account is not an active employee."
+          },
+          "503": {
+            "description": "TVK database/module initialization unavailable."
+          },
+          "500": {
+            "description": "Unexpected server-side error while retrieving current attendance status."
+          }
+        }
+      }
+    },
+    "/attendance/timings": {
+      "post": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Record a clock-in or clock-out action",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "example": "CLOCK_IN"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Clock-in or clock-out action recorded.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Clock-in recorded successfully",
+                "data": [
+                  {
+                    "action": "CLOCK_IN",
+                    "timestamp": 1796095800000,
+                    "dateKey": "2026-12-01",
+                    "currentStatus": "CLOCKED_IN",
+                    "isClockedIn": true,
+                    "autoClockedOut": false
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action or clock-in is not allowed after shift end."
+          },
+          "409": {
+            "description": "Action conflicts with current attendance state."
+          },
+          "401": {
+            "description": "Missing or invalid Bearer JWT."
+          },
+          "403": {
+            "description": "Authenticated account is not an active employee."
+          }
+        }
+      }
+    },
+    "/attendance/month-summary": {
+      "post": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Get a monthly attendance summary and day statuses",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "year": {
+                  "type": "integer",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "integer",
+                  "example": 12
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly attendance totals and per-day attendance status.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Monthly attendance fetched successfully",
+                "data": [
+                  {
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "totalDays": 31,
+                    "presentDays": 1,
+                    "absentDays": 0,
+                    "holidayDays": 8,
+                    "holidayAttendanceDays": 0,
+                    "currentDays": 1,
+                    "upcomingDays": 21,
+                    "totalWorkingMilliseconds": 28800000,
+                    "totalBreakMilliseconds": 0,
+                    "totalWorkingDuration": "8h 00m",
+                    "totalBreakDuration": "0h 00m",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "attendanceStatus": "PRESENT",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": true,
+                        "isClockedIn": false,
+                        "sessionCount": 1,
+                        "workingMilliseconds": 28800000,
+                        "breakMilliseconds": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Year or month is invalid."
+          }
+        }
+      }
+    },
+    "/attendance/day-details": {
+      "post": {
+        "tags": [
+          "Attendance"
+        ],
+        "summary": "Get attendance sessions and duration totals for one date",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sessions and duration totals for the requested date.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Attendance day details fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-01",
+                    "timezone": "Asia/Kolkata",
+                    "currentStatus": "CLOCKED_OUT",
+                    "attendanceStatus": "PRESENT",
+                    "dayType": "WORKING_DAY",
+                    "hasAttendance": true,
+                    "isHoliday": false,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "18:00",
+                    "sessions": [
+                      {
+                        "clockInAt": 1796095800000,
+                        "clockOutAt": 1796128200000,
+                        "isActive": false,
+                        "autoClockedOut": false,
+                        "durationMilliseconds": 28800000,
+                        "duration": "8h 00m"
+                      }
+                    ],
+                    "sessionCount": 1,
+                    "workingMilliseconds": 28800000,
+                    "breakMilliseconds": 0,
+                    "workingDuration": "8h 00m",
+                    "breakDuration": "0h 00m"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "dateKey is missing or invalid."
+          }
+        }
+      }
+    },
+    "/notes/create": {
+      "post": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Create a personal note",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "title": {
+                  "type": "string",
+                  "example": "Electricity Problem"
+                },
+                "description": {
+                  "type": "string",
+                  "example": "Road damaged near school causing problems for students."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid date, missing description, or field exceeds length limit."
+          },
+          "201": {
+            "description": "Created note.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Note created successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000001",
+                    "employeeId": "64f000000000000000000002",
+                    "dateKey": "2026-12-01",
+                    "title": "Electricity Problem",
+                    "description": "Road damaged near school causing problems for students.",
+                    "created_at": "2026-12-01T03:30:00.000Z",
+                    "updated_at": "2026-12-01T03:30:00.000Z"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notes/list": {
+      "post": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "List personal notes",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "year": {
+                  "type": "integer",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "integer",
+                  "example": 12
+                },
+                "search": {
+                  "type": "string",
+                  "example": "electricity"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated notes belonging to the authenticated employee.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Notes fetched successfully",
+                "data": [
+                  {
+                    "notes": [
+                      {
+                        "_id": "64f000000000000000000001",
+                        "employeeId": "64f000000000000000000002",
+                        "dateKey": "2026-12-01",
+                        "title": "Electricity Problem",
+                        "description": "Road damaged near school causing problems for students.",
+                        "created_at": "2026-12-01T03:30:00.000Z",
+                        "updated_at": "2026-12-01T03:30:00.000Z"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date filter or pagination values."
+          }
+        }
+      }
+    },
+    "/notes/detail": {
+      "post": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Get one personal note",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "noteId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requested employee-owned note.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Note details fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000001",
+                    "employeeId": "64f000000000000000000002",
+                    "dateKey": "2026-12-01",
+                    "title": "Electricity Problem",
+                    "description": "Road damaged near school causing problems for students.",
+                    "created_at": "2026-12-01T03:30:00.000Z",
+                    "updated_at": "2026-12-01T03:30:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "404": {
+            "description": "Note does not exist or is not owned by this employee."
+          }
+        }
+      }
+    },
+    "/notes/update": {
+      "post": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Update a personal note",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "noteId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-02"
+                },
+                "title": {
+                  "type": "string",
+                  "example": "Updated title"
+                },
+                "description": {
+                  "type": "string",
+                  "example": "Updated description."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated employee-owned note.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Note updated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000001",
+                    "employeeId": "64f000000000000000000002",
+                    "dateKey": "2026-12-01",
+                    "title": "Electricity Problem",
+                    "description": "Road damaged near school causing problems for students.",
+                    "created_at": "2026-12-01T03:30:00.000Z",
+                    "updated_at": "2026-12-01T03:30:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid note ID or no valid update fields."
+          }
+        }
+      }
+    },
+    "/notes/delete": {
+      "post": {
+        "tags": [
+          "Notes"
+        ],
+        "summary": "Delete a personal note",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "noteId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion result.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Note deleted successfully",
+                "data": [
+                  {
+                    "noteId": "64f000000000000000000001",
+                    "deleted": true
+                  }
+                ]
+              }
+            }
+          },
+          "404": {
+            "description": "Note does not exist or is not owned by this employee."
+          }
+        }
+      }
+    },
+    "/calendar/month": {
+      "post": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "Get monthly attendance, assigned-task and notes calendar data",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "year": {
+                  "type": "integer",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "integer",
+                  "example": 12
+                },
+                "selectedDate": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly calendar data and optional selected-date details.",
+            "schema": {
+              "$ref": "#/definitions/ApiResponse"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Calendar data fetched successfully",
+                "data": [
+                  {
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "dayOfWeek": "Tuesday",
+                        "attendanceStatus": "PRESENT",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": true,
+                        "isHoliday": false,
+                        "assignedTaskCount": 1,
+                        "noteCount": 1,
+                        "markers": [
+                          "ATTENDANCE",
+                          "ASSIGNED_TASK",
+                          "MY_NOTES"
+                        ]
+                      }
+                    ],
+                    "attendanceSummary": {
+                      "presentDays": 1,
+                      "absentDays": 0,
+                      "holidayDays": 8,
+                      "holidayAttendanceDays": 0
+                    },
+                    "selectedDateDetails": {
+                      "dateKey": "2026-12-01",
+                      "attendanceStatus": "PRESENT",
+                      "assignedTasks": [],
+                      "notes": [
+                        {
+                          "_id": "64f000000000000000000001",
+                          "employeeId": "64f000000000000000000002",
+                          "dateKey": "2026-12-01",
+                          "title": "Electricity Problem",
+                          "description": "Road damaged near school causing problems for students.",
+                          "created_at": "2026-12-01T03:30:00.000Z",
+                          "updated_at": "2026-12-01T03:30:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid year/month or selectedDate outside requested month."
+          }
+        }
+      }
+    },
+    "/people-issues/member-search": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "Search active members by Voter ID within the authenticated user assigned Panchayaths",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "voterId": {
+                  "type": "string",
+                  "example": "UYU123"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 10
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching active members with limited profile and geographical information.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Matching members fetched successfully",
+                "data": [
+                  {
+                    "members": [
+                      {
+                        "_id": "64f000000000000000000001",
+                        "voterId": "UYU1234567",
+                        "fullName": "Aradhana",
+                        "fatherName": "Rathinam",
+                        "age": 28,
+                        "gender": "Female",
+                        "profilepic": "member.jpg",
+                        "district": "Thiruvannamalai",
+                        "constituency": "Cheyyar",
+                        "panjayth": "Cheyyar",
+                        "village": "Alappudhur",
+                        "ward": "Ward 1"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 10,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Voter ID search or pagination values."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/create": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "Submit a People Issue with optional images, video and audio attachments",
+        "consumes": [
+          "multipart/form-data"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "dateKey",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "2026-12-02"
+          },
+          {
+            "name": "problemType",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "Road"
+          },
+          {
+            "name": "description",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "example": "Road damaged near the school, causing problems for students and public."
+          },
+          {
+            "name": "problemFor",
+            "in": "formData",
+            "required": true,
+            "type": "string",
+            "enum": [
+              "Panchayat",
+              "Village",
+              "Ward",
+              "By People"
+            ],
+            "example": "Ward"
+          },
+          {
+            "name": "panjaythId",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          },
+          {
+            "name": "villageId",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "64f000000000000000000011"
+          },
+          {
+            "name": "wardId",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "64f000000000000000000012"
+          },
+          {
+            "name": "memberId",
+            "in": "formData",
+            "required": false,
+            "type": "string",
+            "example": "64f000000000000000000013"
+          },
+          {
+            "name": "images",
+            "in": "formData",
+            "required": false,
+            "type": "file"
+          },
+          {
+            "name": "video",
+            "in": "formData",
+            "required": false,
+            "type": "file"
+          },
+          {
+            "name": "audio",
+            "in": "formData",
+            "required": false,
+            "type": "file"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "People Issue created successfully.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "People Issue submitted successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000020",
+                    "dateKey": "2026-12-02",
+                    "problemType": "Road",
+                    "description": "Road damaged near the school, causing problems for students and public.",
+                    "problemFor": "Ward",
+                    "panjaythId": "64f000000000000000000010",
+                    "villageId": "64f000000000000000000011",
+                    "wardId": "64f000000000000000000012",
+                    "panjaythSnapshot": "Cheyyar",
+                    "villageSnapshot": "Alappudhur",
+                    "wardSnapshot": "Ward 1",
+                    "images": [],
+                    "video": null,
+                    "audio": null
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid issue fields, target references or attachment restrictions."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/list": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "List People Issues submitted by the authenticated user",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filter": {
+                  "type": "string",
+                  "example": "All",
+                  "enum": [
+                    "All",
+                    "By People",
+                    "Panchayat",
+                    "Village",
+                    "Ward",
+                    "Others"
+                  ]
+                },
+                "problemType": {
+                  "type": "string",
+                  "example": "Road"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated issue cards belonging to the authenticated user.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "People Issues fetched successfully",
+                "data": [
+                  {
+                    "issues": [
+                      {
+                        "_id": "64f000000000000000000020",
+                        "dateKey": "2026-12-02",
+                        "problemType": "Road",
+                        "description": "Road damaged near the school, causing problems...",
+                        "problemFor": "Ward",
+                        "targetName": "Ward 1",
+                        "imageThumbnail": "/people-issues/media/0e2e8a35-4b23-4d18-8d61-2d2e8a2f1b31",
+                        "mediaCounts": {
+                          "images": 1,
+                          "video": 1,
+                          "audio": 1
+                        }
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter or pagination values."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/detail": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "Get complete details of one issue submitted by the authenticated user",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "issueId": {
+                  "type": "string",
+                  "example": "64f000000000000000000020"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete issue details and private attachment URLs.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "People Issue details fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000020",
+                    "dateKey": "2026-12-02",
+                    "problemType": "Road",
+                    "description": "Road damaged near the school, causing problems for students and public.",
+                    "problemFor": "Ward",
+                    "panjaythSnapshot": "Cheyyar",
+                    "villageSnapshot": "Alappudhur",
+                    "wardSnapshot": "Ward 1",
+                    "images": [],
+                    "video": null,
+                    "audio": null
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid issue ID."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "404": {
+            "description": "Issue not found or not owned by the authenticated user."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/media/{mediaId}": {
+      "get": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "Preview or stream an attachment belonging to the authenticated user",
+        "produces": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "video/mp4",
+          "video/quicktime",
+          "audio/mpeg",
+          "audio/mp4",
+          "application/octet-stream"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "0e2e8a35-4b23-4d18-8d61-2d2e8a2f1b31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized media stream.",
+            "schema": {
+              "type": "file"
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "404": {
+            "description": "Media not found, not owned by the authenticated user, or unavailable."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/geography-options": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "Get assigned Panchayat, Village or Ward options with parent validation",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "panjaythId": {
+                  "type": "string",
+                  "example": "64f000000000000000000010"
+                },
+                "villageId": {
+                  "type": "string",
+                  "example": "64f000000000000000000011"
+                },
+                "search": {
+                  "type": "string",
+                  "example": "Aala"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns assigned Panchayats when no IDs are supplied, Villages when panjaythId is supplied, and Wards when both panjaythId and villageId are supplied.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Village options fetched successfully",
+                "data": [
+                  {
+                    "level": "Village",
+                    "options": [
+                      {
+                        "_id": "64f000000000000000000011",
+                        "name": "Alappudhur"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or inaccessible geographical IDs or pagination values."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/admin/list": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "List People Issues submitted by the selected employee only",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filter": {
+                  "type": "string",
+                  "example": "All",
+                  "enum": [
+                    "All",
+                    "By People",
+                    "Panchayat",
+                    "Village",
+                    "Ward",
+                    "Others"
+                  ]
+                },
+                "problemType": {
+                  "type": "string",
+                  "example": "Road"
+                },
+                "search": {
+                  "type": "string",
+                  "example": "road or employee name"
+                },
+                "fromDate": {
+                  "type": "string",
+                  "format": "date",
+                  "example": "2026-12-01"
+                },
+                "toDate": {
+                  "type": "string",
+                  "format": "date",
+                  "example": "2026-12-31"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                },
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              },
+              "required": [
+                "employeeId"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated People Issues submitted by employeeId only, with filters and admin media URLs.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "People Issues fetched successfully",
+                "data": [
+                  {
+                    "issues": [
+                      {
+                        "_id": "64f000000000000000000020",
+                        "dateKey": "2026-12-02",
+                        "problemType": "Road",
+                        "description": "Road damaged near the school, causing problems for students and public.",
+                        "problemFor": "Ward",
+                        "targetName": "Ward 1",
+                        "imageThumbnail": "/people-issues/admin/media/IMAGE_MEDIA_ID",
+                        "mediaCounts": {
+                          "images": 1,
+                          "video": 1,
+                          "audio": 0
+                        },
+                        "submittedBy": {
+                          "_id": "64f000000000000000000001",
+                          "name": "Arun Kumar",
+                          "employeeCode": "TVK001",
+                          "mobile": "9876543210",
+                          "designation": "Union Secretary",
+                          "image": "/uploads/profile.jpg"
+                        }
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/detail": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Get one People Issue detail belonging to the selected employee",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "issueId": {
+                  "type": "string",
+                  "example": "64f000000000000000000020"
+                },
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              },
+              "required": [
+                "employeeId",
+                "issueId"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete details for the selected employee issue, including all media metadata.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "People Issue details fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000020",
+                    "dateKey": "2026-12-02",
+                    "problemType": "Road",
+                    "description": "Road damaged near the school, causing problems for students and public.",
+                    "problemFor": "Ward",
+                    "panjaythSnapshot": "Cheyyar",
+                    "villageSnapshot": "Alappudhur",
+                    "wardSnapshot": "Ward 1",
+                    "images": [
+                      {
+                        "mediaId": "IMAGE_MEDIA_ID",
+                        "originalName": "road-photo.jpg",
+                        "mimeType": "image/jpeg",
+                        "sizeBytes": 245000,
+                        "mediaUrl": "/people-issues/admin/media/IMAGE_MEDIA_ID"
+                      }
+                    ],
+                    "video": [
+                      {
+                        "mediaId": "VIDEO_MEDIA_ID",
+                        "originalName": "road-video.mp4",
+                        "mimeType": "video/mp4",
+                        "sizeBytes": 5000000,
+                        "mediaUrl": "/people-issues/admin/media/VIDEO_MEDIA_ID"
+                      }
+                    ],
+                    "audio": [],
+                    "submittedBy": {
+                      "_id": "64f000000000000000000001",
+                      "name": "Arun Kumar",
+                      "employeeCode": "TVK001",
+                      "mobile": "9876543210",
+                      "designation": "Union Secretary",
+                      "image": "/uploads/profile.jpg"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/media/{mediaId}": {
+      "get": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Preview or stream any People Issue attachment for an authenticated admin",
+        "produces": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "video/mp4",
+          "video/quicktime",
+          "audio/mpeg",
+          "audio/mp4",
+          "application/octet-stream"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "0e2e8a35-4b23-4d18-8d61-2d2e8a2f1b31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized private image, video or audio stream.",
+            "schema": {
+              "type": "file"
+            }
+          }
+        }
+      }
+    },
+    "/task/admin/tasks/{taskId}/reassign": {
+      "put": {
+        "tags": [
+          "Task Admin"
+        ],
+        "summary": "Reassign a task by changing its dates, primary employee and additional employees",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "startDate": {
+                  "type": "string",
+                  "format": "date",
+                  "example": "2026-12-04"
+                },
+                "endDate": {
+                  "type": "string",
+                  "format": "date",
+                  "example": "2026-12-12"
+                },
+                "primaryEmployeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "additionalEmployeeIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "example": [
+                    "64f000000000000000000002",
+                    "64f000000000000000000003"
+                  ]
+                }
+              },
+              "required": [
+                "startDate",
+                "endDate",
+                "primaryEmployeeId",
+                "additionalEmployeeIds"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The complete active assignment roster and task dates were updated. Omitted previous assignees remain in Reassigned history and receive persistent in-app transfer notifications.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task reassigned successfully",
+                "data": [
+                  {
+                    "task": {
+                      "_id": "64f000000000000000000010",
+                      "title": "Repair damaged road",
+                      "startDateKey": "2026-12-04",
+                      "endDateKey": "2026-12-12"
+                    },
+                    "assignments": [
+                      {
+                        "_id": "64f000000000000000000021",
+                        "employeeId": "64f000000000000000000001",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "isActive": true
+                      }
+                    ],
+                    "reassignedEmployees": [
+                      {
+                        "assignmentId": "64f000000000000000000022",
+                        "employeeId": "64f000000000000000000004",
+                        "status": "Reassigned",
+                        "isActive": false
+                      }
+                    ],
+                    "newAssignments": [],
+                    "notificationsCreated": 1
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task, date range, employee IDs or assignment selection.",
+            "schema": {
+              "type": "object"
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "schema": {
+              "type": "object"
+            }
+          },
+          "403": {
+            "description": "Active admin access is required.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "/task/user/notifications": {
+      "get": {
+        "tags": [
+          "Task User"
+        ],
+        "summary": "List task transfer notifications for the authenticated employee",
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 1
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 20
+          },
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "example": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated notifications and the employee unread notification count.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task notifications fetched successfully",
+                "data": [
+                  {
+                    "notifications": [
+                      {
+                        "_id": "64f000000000000000000050",
+                        "taskId": "64f000000000000000000010",
+                        "assignmentId": "64f000000000000000000022",
+                        "type": "TASK_TRANSFERRED",
+                        "title": "Task transferred",
+                        "message": "This task has been transferred. You can no longer continue or submit this task.",
+                        "isRead": false,
+                        "created_at": "2026-12-03T08:00:00.000Z"
+                      }
+                    ],
+                    "unreadCount": 1,
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "schema": {
+              "type": "object"
+            }
+          },
+          "403": {
+            "description": "Active employee access is required.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "/task/user/notifications/{notificationId}/read": {
+      "put": {
+        "tags": [
+          "Task User"
+        ],
+        "summary": "Mark one task notification as read",
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000050"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification was marked as read.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Task notification marked as read",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000050",
+                    "isRead": true,
+                    "readAt": "2026-12-03T08:05:00.000Z"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "schema": {
+              "type": "object"
+            }
+          },
+          "403": {
+            "description": "Active employee access is required.",
+            "schema": {
+              "type": "object"
+            }
+          },
+          "404": {
+            "description": "Task notification not found.",
+            "schema": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/employees": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "List all active employees for the People Issues employee-selection screen",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "string",
+                  "example": "Arun"
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated active employee directory, including employees with zero People Issues. Each employee includes issueCount and latestIssueDate.",
+            "schema": {
+              "type": "object"
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Employees fetched successfully",
+                "data": [
+                  {
+                    "employees": [
+                      {
+                        "_id": "64f000000000000000000001",
+                        "name": "Arun Kumar",
+                        "employeeCode": "TVK001",
+                        "mobile": "9876543210",
+                        "designation": "Union Secretary",
+                        "image": "/uploads/profile.jpg",
+                        "issueCount": 4,
+                        "latestIssueDate": "2026-12-02"
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "security": [
     {
       "BearerAuth": []
     }
-  ]
+  ],
+  "definitions": {
+    "ApiResponse": {
+      "type": "object",
+      "required": [
+        "status",
+        "message",
+        "data"
+      ],
+      "properties": {
+        "status": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ],
+          "description": "1 = success; 0 = failure"
+        },
+        "message": {
+          "type": "string",
+          "description": "Human-readable result"
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Result data; empty array when no data is returned"
+        }
+      }
+    },
+    "AttendanceSession": {
+      "type": "object",
+      "properties": {
+        "clockInAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Unix timestamp in milliseconds"
+        },
+        "clockOutAt": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Unix timestamp in milliseconds; null while open"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "autoClockedOut": {
+          "type": "boolean"
+        },
+        "durationMilliseconds": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "duration": {
+          "type": "string",
+          "example": "8h 00m"
+        }
+      }
+    },
+    "Note": {
+      "type": "object",
+      "properties": {
+        "_id": {
+          "type": "string",
+          "example": "64f000000000000000000001"
+        },
+        "employeeId": {
+          "type": "string",
+          "example": "64f000000000000000000002"
+        },
+        "dateKey": {
+          "type": "string",
+          "format": "date",
+          "example": "2026-12-01"
+        },
+        "title": {
+          "type": "string",
+          "example": "Electricity Problem"
+        },
+        "description": {
+          "type": "string",
+          "example": "Road damaged near school causing problems for students."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
 }

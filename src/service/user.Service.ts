@@ -115,7 +115,7 @@ export class userService {
       ]
     );
   } catch (error: any) {
-    console.log("error", error);
+    
 
     return ResponseBuilder.Failure(
       0,
@@ -128,7 +128,7 @@ export class userService {
   async loginUser(data:IUser):Promise<ResponseFormate>{
     try {
       const getUser = await UserSchema.findOne({mobile:data.mobile})
-      console.log('getUser', getUser)
+      
       if(!getUser){
         return ResponseBuilder.Failure(0,"No User Found",[])
       }
@@ -139,7 +139,7 @@ export class userService {
       }
       
       const token = await authClass.generateJWT({id:getUser._id,mobile:getUser.mobile,accountAccessPrivilege:getUser.accountAccessPrivilege,accountAccessModul:getUser.accountAccessModule,image:getUser.image,name:getUser.name,role:getUser.role})
-        console.log('token', token)
+        
       return ResponseBuilder.Success(1,"Login Sucess",[{token,user:getUser}])
     
     
@@ -204,7 +204,7 @@ async changePassword(id: string,oldPassword: string,newPassword: string): Promis
 
     return ResponseBuilder.Success(1,"Password Changed Successfully",[]);
   } catch (error: any) {
-    console.log("changePassword error", error);
+    
 
     return ResponseBuilder.Failure(0,"Error in Changing Password",[error.message]);
   }
@@ -250,7 +250,7 @@ async getUser(id: Schema.Types.ObjectId): Promise<ResponseFormate> {
 
     return ResponseBuilder.Success(1,"User fetched successfully",response);
   } catch (error: any) {
-    console.error("Get user error:", error);
+    
 
     return ResponseBuilder.Failure(0,"Failed to fetch user",error.message);
   }
@@ -501,8 +501,8 @@ async homepageApi(userData: IUser,cursor?: string,search?: string): Promise<Resp
       });
 
 
-      console.log('allBoothIds', allBoothIds)
-      console.log('memberCount', memberCount)
+      
+      
 
     // ==========================================
     // VILLAGE COUNT MAP
@@ -599,10 +599,7 @@ async homepageApi(userData: IUser,cursor?: string,search?: string): Promise<Resp
 
   } catch (error: any) {
 
-    console.error(
-      "Homepage API Error:",
-      error
-    );
+    
 
     return ResponseBuilder.Failure(
       0,

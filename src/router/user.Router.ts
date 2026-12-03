@@ -15,6 +15,8 @@ routerUser.post(
   #swagger.parameters['mobile'] = { in:'formData', type:'number', required:true }
   #swagger.parameters['password'] = { in:'formData', type:'string', required:true }
   #swagger.parameters['name'] = { in:'formData', type:'string', required:true }
+  #swagger.parameters['email'] = { in:'formData', type:'string', required:false }
+  #swagger.parameters['employeeCode'] = { in:'formData', type:'string', required:false, description:'Optional display code shown on employee profile, e.g. TVK001' }
   #swagger.parameters['role'] = { in:'formData', type:'string', required:true }
   #swagger.parameters['userRole'] = { in:'formData', type:'string', required:true }
   #swagger.parameters['accountAccessPrivilege] = { in:'formData', type:'string', required:true }

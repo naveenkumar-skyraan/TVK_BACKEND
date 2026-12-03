@@ -302,10 +302,7 @@ async getAllWards(userData: IUser,villageId?: string,cursor?: string,name?: stri
 
   } catch (error: any) {
 
-    console.error(
-      "Error in fetching wards:",
-      error
-    );
+    
 
     return ResponseBuilder.Failure(
       0,

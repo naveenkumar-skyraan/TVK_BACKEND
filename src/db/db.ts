@@ -3,24 +3,24 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+export const TVK_DATABASE_NAME = "tvk";
 
-export const db = async () => {
+export const db = async (): Promise<void> => {
   try {
-    await mongoose.connect(process.env.URL as string);
-    if(mongoose.connection.readyState === 1){
-      console.log("The Mongo Db Connected SucesFully")
-    }else{
-      console.log("Error in Connecting the mongo Db ")
+    const mongoUrl = process.env.URL;
+    if (!mongoUrl) {
+      throw new Error("MongoDB connection URL is missing. Please configure URL in the environment.");
     }
-    
-  } catch (error) {
-      console.error("MongoDB Connection Error:", error);
 
+    await mongoose.connect(mongoUrl, { dbName: TVK_DATABASE_NAME });
+
+    if (mongoose.connection.readyState !== 1 || mongoose.connection.name !== TVK_DATABASE_NAME) {
+      throw new Error(`MongoDB did not connect to the required ${TVK_DATABASE_NAME} database`);
+    }
+
+    console.log(`MongoDB connected successfully`);
+  } catch (error) {
+    
     process.exit(1);
   }
-
 };
-
-
-
-db()
