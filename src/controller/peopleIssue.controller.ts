@@ -13,6 +13,11 @@ const getUploadedFiles = (req: any): Record<string, Express.Multer.File[]> => {
 export class PeopleIssueController {
   private peopleIssueService = new PeopleIssueService();
 
+  problemTypes: RequestHandler = async (_req, res) => {
+    const result = await this.peopleIssueService.problemTypes();
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
   memberSearch: RequestHandler = async (req, res) => {
     const result = await this.peopleIssueService.memberSearch(req.user!.id, req.body || {});
     return res.status(result.status ? 200 : 400).json(result);

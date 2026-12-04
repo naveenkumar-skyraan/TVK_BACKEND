@@ -147,8 +147,24 @@ const getAssignedPanjayths = async (userId: string): Promise<mongoose.Types.Obje
   return activePanjayths.map((item: any) => objectId(String(item._id)));
 };
 
+const getPublicApiBaseUrl = (): string => {
+  const configuredBaseUrl = String(process.env.BASE_API_URL || "").trim().replace(/\/+$/, "");
+  if (configuredBaseUrl) return configuredBaseUrl;
+  return `http://localhost:${process.env.PORT || 5067}`;
+};
+
 const mediaUrl = (media: any, mediaBasePath = "/people-issues/media"): string =>
-  `${mediaBasePath}/${encodeURIComponent(media.mediaId)}`;
+  `${getPublicApiBaseUrl()}${mediaBasePath}/${encodeURIComponent(media.mediaId)}`;
+
+const PEOPLE_ISSUE_PROBLEM_TYPES = [
+  "Electricity",
+  "Road",
+  "School",
+  "Street light",
+  "Water",
+  "Others",
+  "Septic Tank",
+] as const;
 
 const sanitizeMedia = (media: any, mediaBasePath = "/people-issues/media") => media ? ({
   mediaId: media.mediaId,
@@ -225,6 +241,12 @@ const makeMedia = (file: Express.Multer.File) => ({
 });
 
 export class PeopleIssueService {
+  async problemTypes(): Promise<any> {
+    return success("People Issue problem types fetched successfully", {
+      options: PEOPLE_ISSUE_PROBLEM_TYPES.map((name) => ({ value: name, label: name })),
+    });
+  }
+
   async memberSearch(userId: string, input: any = {}): Promise<any> {
     try {
       const voterId = String(input.voterId ?? input.search ?? "").trim();

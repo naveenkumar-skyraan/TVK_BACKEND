@@ -19,6 +19,70 @@
     }
   },
   "paths": {
+    "/people-issues/problem-types": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "List available People Issue problem types for the create form dropdown",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type options for the People Issues dropdown.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "number",
+                  "example": 1
+                },
+                "message": {
+                  "type": "string",
+                  "example": "People Issue problem types fetched successfully"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string",
+                              "example": "Electricity"
+                            },
+                            "label": {
+                              "type": "string",
+                              "example": "Electricity"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
     "/member/createMembers": {
       "post": {
         "tags": [
@@ -4633,19 +4697,22 @@
             "name": "images",
             "in": "formData",
             "type": "file",
-            "required": false
+            "required": false,
+            "description": "Repeat this multipart field for every image file. Multiple files are supported."
           },
           {
             "name": "video",
             "in": "formData",
             "type": "file",
-            "required": false
+            "required": false,
+            "description": "Repeat this multipart field for every video file. Multiple files are supported."
           },
           {
             "name": "audio",
             "in": "formData",
             "type": "file",
-            "required": false
+            "required": false,
+            "description": "Repeat this multipart field for every audio file. Multiple files are supported."
           }
         ],
         "responses": {
@@ -4729,7 +4796,7 @@
                                 },
                                 "mediaUrl": {
                                   "type": "string",
-                                  "example": "/people-issues/media/IMAGE_MEDIA_ID"
+                                  "example": "https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID"
                                 }
                               }
                             }
@@ -4869,7 +4936,7 @@
                                 },
                                 "imageThumbnail": {
                                   "type": "string",
-                                  "example": "/people-issues/media/IMAGE_MEDIA_ID"
+                                  "example": "https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID"
                                 },
                                 "mediaCounts": {
                                   "type": "object",
@@ -5049,7 +5116,7 @@
                                 },
                                 "mediaUrl": {
                                   "type": "string",
-                                  "example": "/people-issues/media/IMAGE_MEDIA_ID"
+                                  "example": "https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID"
                                 }
                               }
                             }
@@ -5077,7 +5144,7 @@
                                 },
                                 "mediaUrl": {
                                   "type": "string",
-                                  "example": "/people-issues/media/VIDEO_MEDIA_ID"
+                                  "example": "https://your-domain.com/backend/people-issues/media/VIDEO_MEDIA_ID"
                                 }
                               }
                             }
@@ -5105,7 +5172,7 @@
                                 },
                                 "mediaUrl": {
                                   "type": "string",
-                                  "example": "/people-issues/media/AUDIO_MEDIA_ID"
+                                  "example": "https://your-domain.com/backend/people-issues/media/AUDIO_MEDIA_ID"
                                 }
                               }
                             }
@@ -5390,7 +5457,7 @@
                                 },
                                 "imageThumbnail": {
                                   "type": "string",
-                                  "example": "/people-issues/admin/media/IMAGE_MEDIA_ID"
+                                  "example": "https://your-domain.com/backend/people-issues/admin/media/IMAGE_MEDIA_ID"
                                 },
                                 "mediaCounts": {
                                   "type": "object",

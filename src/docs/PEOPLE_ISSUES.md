@@ -81,3 +81,16 @@ The V1 user-side design has create, list, filter, detail and media viewing. No s
 
 
 For the Flutter UI, display the `originalName` property for every image, video and audio attachment. `mediaId` is only the private retrieval identifier used in `mediaUrl`; do not display it.
+
+
+## Problem type dropdown
+
+Call `POST /people-issues/problem-types` with the authenticated user's Bearer JWT before rendering the create form dropdown. The response contains `data[0].options`, each with `value` and `label`. Current options are Electricity, Road, School, Street light, Water, Others and Septic Tank.
+
+## Multiple media uploads
+
+`POST /people-issues/create` accepts repeated multipart fields named `images`, `video` and `audio`. Append each selected file under the matching field name. There is no application-defined file-count or file-size limit; the hosting server, reverse proxy and available disk capacity may still impose operational limits.
+
+## Media URLs
+
+Every returned `mediaUrl` is an absolute URL built from `BASE_API_URL` plus the People Issues media route. Configure `BASE_API_URL` to the public API base, including any reverse-proxy prefix (for example, `https://api.example.com/backend`). The mobile app can use `mediaUrl` directly to load or stream the attachment. User media routes require the user's Bearer JWT; admin media routes require an admin Bearer JWT.
