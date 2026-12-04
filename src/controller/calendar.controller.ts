@@ -8,4 +8,12 @@ export class CalendarController {
     const result = await this.calendarService.getMonth(req.user!.id, req.body || {});
     return res.status(result.status ? 200 : 400).json(result);
   };
+
+  dayDetails: RequestHandler = async (req, res) => {
+    const result = await this.calendarService.getDayDetails(
+      req.user!.id,
+      req.body?.dateKey ?? req.body?.date,
+    );
+    return res.status(result.status ? 200 : 400).json(result);
+  };
 }

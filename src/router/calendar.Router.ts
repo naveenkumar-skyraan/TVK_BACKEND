@@ -19,13 +19,25 @@ calendarRouter.use((_req, res, next) => {
 calendarRouter.post(
   "/month",
   /* #swagger.tags = ['Calendar'] */
-  /* #swagger.summary = 'Get monthly calendar markers for attendance, assigned tasks and personal notes' */
-  /* #swagger.responses[200] = { description: 'Monthly calendar markers with optional selected-date details. Includes attendance, task and note markers.', schema: { type: 'object', example: { status: 1, message: 'Calendar data fetched successfully', data: [{ year: 2026, month: 12, timezone: 'Asia/Kolkata', days: [{ dateKey: '2026-12-01', attendanceStatus: 'PRESENT', dayType: 'WORKING_DAY', hasAttendance: true, assignedTaskCount: 1, noteCount: 1, markers: ['ATTENDANCE', 'ASSIGNED_TASK', 'MY_NOTES'] }] }] } } } */
+  /* #swagger.summary = 'Get date-wise assigned-task and personal-note counts for a month' */
+  /* #swagger.responses[200] = { description: 'One count object per date. The mobile application creates the calendar grid. Dates without records return zero counts. Attendance is not included.', schema: { type: 'object', example: { status: 1, message: 'Calendar data fetched successfully', data: [{ year: 2026, month: 12, timezone: 'Asia/Kolkata', days: [{ dateKey: '2026-12-01', assignedTaskCount: 2, noteCount: 1 }, { dateKey: '2026-12-02', assignedTaskCount: 0, noteCount: 0 }] }] } } } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { year: 2026, month: 12, selectedDate: '2026-12-01' } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { year: 2026, month: 12 } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   controller.month
+);
+
+calendarRouter.post(
+  "/day-details",
+  /* #swagger.tags = ['Calendar'] */
+  /* #swagger.summary = 'Get assigned tasks and personal notes for one selected date' */
+  /* #swagger.responses[200] = { description: 'Returns both lists for the selected date. Transferred task history is summary-only and cannot be submitted.', schema: { type: 'object', example: { status: 1, message: 'Calendar day details fetched successfully', data: [{ dateKey: '2026-12-01', assignedTaskCount: 1, noteCount: 1, assignedTasks: [{ assignmentId: '64f000000000000000000020', assignmentType: 'Primary', status: 'In Progress', isActive: true, isHistory: false, canSubmit: true, title: 'Field Visit', description: 'Visit the assigned area and submit the field report.', startDateKey: '2026-12-01', endDateKey: '2026-12-03', documentCount: 1 }], notes: [{ _id: '64f000000000000000000040', dateKey: '2026-12-01', title: 'Meeting Notes', description: 'Discussed the field visit.' }] }] } } } */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { dateKey: '2026-12-01' } } */
+  authClass.authMiddelware,
+  requireTaskEmployee,
+  controller.dayDetails
 );
 
 export default calendarRouter;

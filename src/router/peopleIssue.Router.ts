@@ -168,10 +168,10 @@ peopleIssueRouter.post(
 peopleIssueRouter.post(
   "/admin/detail",
   /* #swagger.tags = ['People Issues Admin'] */
-  /* #swagger.summary = 'Get one People Issue detail belonging to the selected employee' */
+  /* #swagger.summary = 'Get one People Issue detail by its unique issueId' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { required: ['employeeId', 'issueId'], employeeId: '64f000000000000000000001', issueId: '64f000000000000000000020' } } */
-  /* #swagger.responses[200] = { description: 'Complete People Issue details for the selected employee and admin media URLs.', schema: { type: 'object', example: { status: 1, message: 'People Issue details fetched successfully', data: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school...', problemFor: 'Ward', panjaythSnapshot: 'Cheyyar', villageSnapshot: 'Alappudhur', wardSnapshot: 'Ward 1', images: [], video: [], audio: [], submittedBy: { _id: '64f000000000000000000001', name: 'Arun Kumar', employeeCode: 'TVK001', mobile: '9876543210' } }] } } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { issueId: '64f000000000000000000020' } } */
+  /* #swagger.responses[200] = { description: 'Complete People Issue details, including submitter information and admin media URLs.', schema: { type: 'object', example: { status: 1, message: 'People Issue details fetched successfully', data: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school...', problemFor: 'Ward', panjaythSnapshot: 'Cheyyar', villageSnapshot: 'Alappudhur', wardSnapshot: 'Ward 1', images: [], video: [], audio: [], submittedBy: { _id: '64f000000000000000000001', name: 'Arun Kumar', employeeCode: 'TVK001', mobile: '9876543210' } }] } } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   controller.adminDetail

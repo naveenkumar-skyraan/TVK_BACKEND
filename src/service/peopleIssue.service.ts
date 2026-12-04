@@ -793,14 +793,10 @@ export class PeopleIssueService {
     }
   }
 
-  async adminDetail(employeeId: string, issueId: string): Promise<any> {
+  async adminDetail(issueId: string): Promise<any> {
     try {
-      if (!validObjectId(employeeId)) return failure("Invalid employee ID");
       if (!validObjectId(issueId)) return failure("Invalid People Issue ID");
-      const issue = await PeopleIssueModel.findOne({
-        _id: objectId(issueId),
-        createdBy: objectId(employeeId),
-      }).lean();
+      const issue = await PeopleIssueModel.findById(objectId(issueId)).lean();
       if (!issue) return failure("People Issue not found");
       const submitter: any = await UserSchema.findById(issue.createdBy)
         .select("name mobile employeeCode userRole image role s_delete")

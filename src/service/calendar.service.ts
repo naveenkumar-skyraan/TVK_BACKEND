@@ -1,11 +1,7 @@
 import mongoose from "mongoose";
-import { AttendanceModel } from "../model/attendance.schema.js";
 import { NoteModel } from "../model/note.schema.js";
 import { TaskAssignmentModel } from "../model/taskAssignment.schema.js";
-import { getIstDateKey, getMonthDateKeys, getIstTimestampForDateTime, isValidDateKey } from "../helper/istDate.js";
-import { getAttendanceDayClassification, getAttendanceDayStatus, getAttendancePolicySummary } from "../helper/attendanceDay.js";
-import { AttendancePolicyService } from "./attendancePolicy.service.js";
-import { AttendanceAutoClockOutService } from "./attendanceAutoClockOut.service.js";
+import { getMonthDateKeys, isValidDateKey } from "../helper/istDate.js";
 
 const success = (message: string, data: any = []): any => ({
   status: 1,
@@ -19,203 +15,229 @@ const failure = (message: string, data: any = []): any => ({
   data: Array.isArray(data) ? data : [data],
 });
 
-const objectId = (value: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(value);
+const objectId = (value: string): mongoose.Types.ObjectId =>
+  new mongoose.Types.ObjectId(value);
 
-const sanitizeCalendarTask = (assignment: any, task: any) => ({
-  assignmentId: assignment._id,
-  assignmentType: assignment.assignmentType,
-  status: assignment.status,
-  assignedAt: assignment.created_at,
-  taskId: task._id,
-  title: task.title,
-  description: task.description,
-  startDate: task.startDate,
-  endDate: task.endDate,
-  startDateKey: task.startDateKey,
-  endDateKey: task.endDateKey,
-});
+const TASK_TRANSFERRED_MESSAGE =
+  "The task is transferred; you cannot continue or submit this task anymore.";
+
+/**
+ * Fetch active assignments and transferred history for the authenticated user.
+ * Assignment-level date keys take precedence over the task's original date keys.
+ * This is important because an admin can change the date range while reassigning
+ * a task, while the previous employee must retain the old range in history.
+ */
+const buildAssignmentDateRangePipeline = (
+  employeeObjectId: mongoose.Types.ObjectId,
+  fromDateKey: string,
+  toDateKey: string,
+  includeTaskDetails = false,
+): any[] => {
+  const taskProjection: Record<string, any> = {
+    _id: "$task._id",
+    startDate: { $ifNull: ["$assignedStartDate", "$task.startDate"] },
+    endDate: { $ifNull: ["$assignedEndDate", "$task.endDate"] },
+    startDateKey: "$_calendarStartDateKey",
+    endDateKey: "$_calendarEndDateKey",
+  };
+
+  if (includeTaskDetails) {
+    taskProjection.title = "$task.title";
+    taskProjection.description = "$task.description";
+    taskProjection.documentCount = {
+      $size: { $ifNull: ["$task.documents", []] },
+    };
+  }
+
+  return [
+    {
+      $match: {
+        employeeId: employeeObjectId,
+        $or: [
+          { isActive: true },
+          { isActive: false, status: "Reassigned" },
+        ],
+      },
+    },
+    {
+      $lookup: {
+        from: "tasks",
+        localField: "taskId",
+        foreignField: "_id",
+        as: "task",
+      },
+    },
+    { $unwind: "$task" },
+    {
+      $addFields: {
+        _calendarStartDateKey: {
+          $ifNull: ["$assignedStartDateKey", "$task.startDateKey"],
+        },
+        _calendarEndDateKey: {
+          $ifNull: ["$assignedEndDateKey", "$task.endDateKey"],
+        },
+      },
+    },
+    {
+      $match: {
+        _calendarStartDateKey: { $lte: toDateKey },
+        _calendarEndDateKey: { $gte: fromDateKey },
+      },
+    },
+    { $sort: { _calendarStartDateKey: 1, created_at: 1, _id: 1 } },
+    {
+      $project: {
+        _id: 0,
+        assignment: {
+          _id: "$_id",
+          assignmentType: "$assignmentType",
+          status: "$status",
+          isActive: "$isActive",
+          assignedAt: "$created_at",
+          reassignedAt: "$reassignedAt",
+          statusBeforeReassignment: "$statusBeforeReassignment",
+        },
+        task: taskProjection,
+      },
+    },
+  ];
+};
+
+const sanitizeCalendarTask = (row: any) => {
+  const assignment = row.assignment || {};
+  const task = row.task || {};
+  const isHistory = assignment.isActive === false && assignment.status === "Reassigned";
+
+  const result: any = {
+    assignmentId: assignment._id,
+    assignmentType: assignment.assignmentType,
+    status: assignment.status,
+    isActive: assignment.isActive === true,
+    isHistory,
+    canSubmit:
+      !isHistory && ["In Progress", "Rejected"].includes(assignment.status),
+    assignedAt: assignment.assignedAt || null,
+    taskId: task._id,
+    title: task.title,
+    startDate: task.startDate,
+    endDate: task.endDate,
+    startDateKey: task.startDateKey,
+    endDateKey: task.endDateKey,
+  };
+
+  if (isHistory) {
+    // Keep transferred task cards visible in history, but never expose the
+    // original task description or documents to a previous assignee.
+    result.reassignedAt = assignment.reassignedAt || null;
+    result.statusBeforeReassignment = assignment.statusBeforeReassignment || null;
+    result.reassignmentMessage = TASK_TRANSFERRED_MESSAGE;
+    result.documentCount = 0;
+  } else {
+    result.description = task.description || "";
+    result.documentCount = Number(task.documentCount || 0);
+  }
+
+  return result;
+};
 
 export class CalendarService {
-  private policyService = new AttendancePolicyService();
-  private autoClockOutService = new AttendanceAutoClockOutService();
-
+  /**
+   * Returns date-wise task and note counts for the Flutter calendar.
+   * The mobile app creates the visual calendar grid. Attendance is handled only
+   * by the Attendance APIs and is deliberately not queried here.
+   *
+   * selectedDate is retained for backward compatibility. New integrations
+   * should call /calendar/day-details for the selected date's lists.
+   */
   async getMonth(employeeId: string, input: any): Promise<any> {
     try {
+      if (!mongoose.Types.ObjectId.isValid(employeeId)) {
+        return failure("Invalid employee ID");
+      }
+
       const year = Number(input?.year);
       const month = Number(input?.month);
-      if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      if (
+        !Number.isInteger(year) ||
+        year < 2000 ||
+        year > 2100 ||
+        !Number.isInteger(month) ||
+        month < 1 ||
+        month > 12
+      ) {
         return failure("Provide a valid year and month (month must be 1-12)");
       }
 
       const dateKeys = getMonthDateKeys(year, month);
       const monthStart = dateKeys[0];
-      const nextMonthDate = new Date(Date.UTC(year, month, 1));
-      const monthEndExclusive = `${nextMonthDate.getUTCFullYear()}-${String(nextMonthDate.getUTCMonth() + 1).padStart(2, "0")}-01`;
-      const employeeObjectId = objectId(employeeId);
-      await this.autoClockOutService.closeOverdueForEmployee(employeeId);
-
       const monthLastDate = dateKeys[dateKeys.length - 1];
-      const [policyTimeline, attendanceRecords, notes, assignmentRows] = await Promise.all([
-        this.policyService.loadTimeline(employeeId, monthEndExclusive),
-        AttendanceModel.find({
-          employeeId: employeeObjectId,
-          dateKey: { $gte: monthStart, $lt: monthEndExclusive },
-        }).select("dateKey sessions currentStatus lastActionAt").sort({ dateKey: 1 }).lean(),
+      const nextMonthDate = new Date(Date.UTC(year, month, 1));
+      const monthEndExclusive = `${nextMonthDate.getUTCFullYear()}-${String(
+        nextMonthDate.getUTCMonth() + 1,
+      ).padStart(2, "0")}-01`;
+      const employeeObjectId = objectId(employeeId);
+
+      const [assignmentRows, noteRows] = await Promise.all([
+        TaskAssignmentModel.aggregate(
+          buildAssignmentDateRangePipeline(
+            employeeObjectId,
+            monthStart,
+            monthLastDate,
+            false,
+          ),
+        ).allowDiskUse(true),
         NoteModel.find({
           employeeId: employeeObjectId,
           dateKey: { $gte: monthStart, $lt: monthEndExclusive },
-        }).select("_id dateKey title description created_at updated_at").sort({ dateKey: 1, created_at: 1 }).lean(),
-        // Start with this employee's active assignments, then join only the task
-        // fields needed for this month. No all-assignment or all-task fetch occurs in Node.
-        TaskAssignmentModel.aggregate([
-          { $match: { employeeId: employeeObjectId, isActive: true } },
-          {
-            $lookup: {
-              from: "tasks",
-              let: { assignedTaskId: "$taskId" },
-              pipeline: [
-                { $match: { $expr: { $eq: ["$_id", "$$assignedTaskId"] } } },
-                { $match: { startDateKey: { $lte: monthLastDate }, endDateKey: { $gte: monthStart } } },
-                { $project: { _id: 1, title: 1, description: 1, startDate: 1, endDate: 1, startDateKey: 1, endDateKey: 1 } },
-              ],
-              as: "task",
-            },
-          },
-          { $unwind: "$task" },
-          { $sort: { "task.startDateKey": 1, created_at: -1 } },
-          {
-            $project: {
-              _id: 0,
-              assignment: {
-                _id: "$_id",
-                taskId: "$taskId",
-                employeeId: "$employeeId",
-                assignmentType: "$assignmentType",
-                status: "$status",
-                created_at: "$created_at",
-              },
-              task: 1,
-            },
-          },
-        ]).allowDiskUse(true),
+        })
+          .select("dateKey")
+          .lean(),
       ]);
 
-      const calendarTasks = (assignmentRows as any[]).map((row: any) =>
-        sanitizeCalendarTask(row.assignment, row.task)
-      );
+      const taskCountByDate = new Map<string, number>();
+      for (const row of assignmentRows as any[]) {
+        const startDateKey = String(row?.task?.startDateKey || "");
+        const endDateKey = String(row?.task?.endDateKey || "");
+        if (!isValidDateKey(startDateKey) || !isValidDateKey(endDateKey)) continue;
 
-      const tasksByDate = new Map<string, any[]>();
-      for (const task of calendarTasks) {
-        const startKey = task.startDateKey;
-        const endKey = task.endDateKey;
-        if (!startKey || !endKey) continue;
         for (const dateKey of dateKeys) {
-          if (dateKey >= startKey && dateKey <= endKey) {
-            const items = tasksByDate.get(dateKey) || [];
-            items.push(task);
-            tasksByDate.set(dateKey, items);
+          if (dateKey >= startDateKey && dateKey <= endDateKey) {
+            taskCountByDate.set(dateKey, (taskCountByDate.get(dateKey) || 0) + 1);
           }
         }
       }
 
-      const attendanceByDate = new Map(attendanceRecords.map((record: any) => [record.dateKey, record]));
-      const notesByDate = new Map<string, any[]>();
-      for (const note of notes as any[]) {
-        const items = notesByDate.get(note.dateKey) || [];
-        items.push({
-          _id: note._id,
-          dateKey: note.dateKey,
-          title: note.title || "",
-          description: note.description,
-          created_at: note.created_at,
-          updated_at: note.updated_at,
-        });
-        notesByDate.set(note.dateKey, items);
+      const noteCountByDate = new Map<string, number>();
+      for (const note of noteRows as any[]) {
+        const dateKey = String(note?.dateKey || "");
+        if (!isValidDateKey(dateKey)) continue;
+        noteCountByDate.set(dateKey, (noteCountByDate.get(dateKey) || 0) + 1);
       }
 
-      const todayDateKey = getIstDateKey();
-      let presentDays = 0;
-      let absentDays = 0;
-      let holidayDays = 0;
-      let holidayAttendanceDays = 0;
-      const days = dateKeys.map((dateKey) => {
-        const attendance: any = attendanceByDate.get(dateKey);
-        const dateTasks = tasksByDate.get(dateKey) || [];
-        const dateNotes = notesByDate.get(dateKey) || [];
-        const sessions = Array.isArray(attendance?.sessions) ? attendance.sessions : [];
-        const hasAttendance = sessions.length > 0;
-        const isClockedIn = Boolean(attendance?.currentStatus === "CLOCKED_IN" && sessions.some((item: any) => item.clockOutAt === undefined));
-        const policy = policyTimeline.resolve(dateKey);
-        const classification = getAttendanceDayClassification(dateKey, policy);
-        const attendanceStatus = getAttendanceDayStatus(dateKey, sessions, isClockedIn, todayDateKey, policy);
+      // Return one lightweight count object per day. The Flutter calendar owns
+      // the grid and treats days with zero counts as empty markers.
+      const days = dateKeys.map((dateKey) => ({
+        dateKey,
+        assignedTaskCount: taskCountByDate.get(dateKey) || 0,
+        noteCount: noteCountByDate.get(dateKey) || 0,
+      }));
 
-        if (hasAttendance) presentDays += 1;
-        if (attendanceStatus === "ABSENT") absentDays += 1;
-        if (classification.isHoliday) holidayDays += 1;
-        if (classification.isHoliday && hasAttendance) holidayAttendanceDays += 1;
-
-        const markers: string[] = [];
-        if (hasAttendance) markers.push("ATTENDANCE");
-        if (attendanceStatus === "ABSENT") markers.push("ABSENT");
-        if (classification.isHoliday) markers.push("HOLIDAY");
-        if (dateTasks.length) markers.push("ASSIGNED_TASK");
-        if (dateNotes.length) markers.push("MY_NOTES");
-
-        return {
-          dateKey,
-          dayOfWeek: classification.dayOfWeek,
-          isCurrentDate: dateKey === todayDateKey,
-          attendanceStatus,
-          dayType: classification.isHoliday ? "HOLIDAY" : "WORKING_DAY",
-          hasAttendance,
-          isClockedIn,
-          isHoliday: classification.isHoliday,
-          holidayType: classification.holidayType,
-          holidayName: classification.holidayName,
-          saturdayOccurrence: classification.saturdayOccurrence,
-          attendancePolicy: getAttendancePolicySummary(policy),
-          shiftStartTime: policy.shiftStartTime,
-          shiftEndTime: policy.shiftEndTime,
-          scheduledAutoClockOutAt: getIstTimestampForDateTime(dateKey, policy.shiftEndTime),
-          assignedTaskCount: dateTasks.length,
-          noteCount: dateNotes.length,
-          markers,
-        };
-      });
-
-      const selectedDate = String(input?.selectedDate || "");
       let selectedDateDetails: any = null;
+      const selectedDate = String(input?.selectedDate || "");
       if (selectedDate) {
-        if (!isValidDateKey(selectedDate) || selectedDate < monthStart || selectedDate >= monthEndExclusive) {
-          return failure("selectedDate must be a valid date inside the requested calendar month");
+        if (
+          !isValidDateKey(selectedDate) ||
+          selectedDate < monthStart ||
+          selectedDate > monthLastDate
+        ) {
+          return failure(
+            "selectedDate must be a valid date inside the requested calendar month",
+          );
         }
-        const selectedAttendance: any = attendanceByDate.get(selectedDate);
-        const selectedTasks = tasksByDate.get(selectedDate) || [];
-        const selectedNotes = notesByDate.get(selectedDate) || [];
-        const selectedSessions = Array.isArray(selectedAttendance?.sessions) ? selectedAttendance.sessions : [];
-        const selectedIsClockedIn = Boolean(selectedAttendance?.currentStatus === "CLOCKED_IN" &&
-          selectedSessions.some((item: any) => item.clockOutAt === undefined));
-        const selectedPolicy = policyTimeline.resolve(selectedDate);
-        const selectedClassification = getAttendanceDayClassification(selectedDate, selectedPolicy);
-        selectedDateDetails = {
-          dateKey: selectedDate,
-          attendanceStatus: getAttendanceDayStatus(selectedDate, selectedSessions, selectedIsClockedIn, todayDateKey, selectedPolicy),
-          dayType: selectedClassification.isHoliday ? "HOLIDAY" : "WORKING_DAY",
-          isHoliday: selectedClassification.isHoliday,
-          holidayType: selectedClassification.holidayType,
-          holidayName: selectedClassification.holidayName,
-          attendancePolicy: getAttendancePolicySummary(selectedPolicy),
-          shiftStartTime: selectedPolicy.shiftStartTime,
-          shiftEndTime: selectedPolicy.shiftEndTime,
-          scheduledAutoClockOutAt: getIstTimestampForDateTime(selectedDate, selectedPolicy.shiftEndTime),
-          attendance: selectedAttendance ? {
-            currentStatus: selectedAttendance.currentStatus,
-            sessions: selectedSessions,
-            lastActionAt: selectedAttendance.lastActionAt ?? null,
-          } : null,
-          assignedTasks: selectedTasks,
-          notes: selectedNotes,
-        };
+        selectedDateDetails = await this.getSelectedDateData(
+          employeeObjectId,
+          selectedDate,
+        );
       }
 
       return success("Calendar data fetched successfully", {
@@ -223,32 +245,66 @@ export class CalendarService {
         month,
         timezone: "Asia/Kolkata",
         days,
-        attendanceSummary: {
-          presentDays,
-          absentDays,
-          holidayDays,
-          holidayAttendanceDays,
-          policyResolution: "EMPLOYEE > PANJAYATH > CONSTITUENCY > DISTRICT > GLOBAL",
-          policyHistory: "Effective-dated policy records preserve previous calendar classifications.",
-          absenceCalculationAvailable: true,
-          weeklyOffPolicyAvailable: true,
-          publicHolidayDataAvailable: false,
-          holidaySource: "CONFIGURED_WEEKLY_OFF_POLICY",
-          note: "Present takes precedence when at least one clock-in session is stored. Scheduled working days without attendance become Absent after the applicable shift end. Weekly holidays follow the employee and geographical policy effective on each date.",
-        },
-        assignedTasks: calendarTasks,
-        notes: (notes as any[]).map((note: any) => ({
-          _id: note._id,
-          dateKey: note.dateKey,
-          title: note.title || "",
-          description: note.description,
-          created_at: note.created_at,
-          updated_at: note.updated_at,
-        })),
-        selectedDateDetails,
+        ...(selectedDate ? { selectedDateDetails } : {}),
       });
     } catch (error: any) {
       return failure("Unable to fetch calendar data", [error.message]);
     }
+  }
+
+  async getDayDetails(employeeId: string, dateInput: unknown): Promise<any> {
+    try {
+      if (!mongoose.Types.ObjectId.isValid(employeeId)) {
+        return failure("Invalid employee ID");
+      }
+
+      const dateKey = String(dateInput || "");
+      if (!isValidDateKey(dateKey)) {
+        return failure("Provide a valid date in YYYY-MM-DD format");
+      }
+
+      const details = await this.getSelectedDateData(objectId(employeeId), dateKey);
+      return success("Calendar day details fetched successfully", details);
+    } catch (error: any) {
+      return failure("Unable to fetch calendar day details", [error.message]);
+    }
+  }
+
+  private async getSelectedDateData(
+    employeeObjectId: mongoose.Types.ObjectId,
+    dateKey: string,
+  ): Promise<any> {
+    const [assignmentRows, notes] = await Promise.all([
+      TaskAssignmentModel.aggregate(
+        buildAssignmentDateRangePipeline(
+          employeeObjectId,
+          dateKey,
+          dateKey,
+          true,
+        ),
+      ).allowDiskUse(true),
+      NoteModel.find({ employeeId: employeeObjectId, dateKey })
+        .select("_id dateKey title description created_at updated_at")
+        .sort({ created_at: 1, _id: 1 })
+        .lean(),
+    ]);
+
+    const assignedTasks = (assignmentRows as any[]).map(sanitizeCalendarTask);
+    const sanitizedNotes = (notes as any[]).map((note: any) => ({
+      _id: note._id,
+      dateKey: note.dateKey,
+      title: note.title || "",
+      description: note.description,
+      created_at: note.created_at,
+      updated_at: note.updated_at,
+    }));
+
+    return {
+      dateKey,
+      assignedTaskCount: assignedTasks.length,
+      noteCount: sanitizedNotes.length,
+      assignedTasks,
+      notes: sanitizedNotes,
+    };
   }
 }

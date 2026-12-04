@@ -272,7 +272,14 @@ async function generateSwagger() {
   setBodySchema(
     "/calendar/month",
     "post",
-    { type: "object", required: ["year", "month"], properties: { year: { type: "integer", example: 2026 }, month: { type: "integer", minimum: 1, maximum: 12, example: 12 }, selectedDate: { type: "string", example: "2026-12-01" } } },
+    { type: "object", required: ["year", "month"], properties: { year: { type: "integer", example: 2026 }, month: { type: "integer", minimum: 1, maximum: 12, example: 12 } } },
+    "Returns assigned-task and personal-note counts for each date. The mobile application creates the calendar grid.",
+  );
+  setBodySchema(
+    "/calendar/day-details",
+    "post",
+    { type: "object", required: ["dateKey"], properties: { dateKey: { type: "string", example: "2026-12-01" } } },
+    "Fetch the assigned tasks and personal notes associated with this dateKey.",
   );
   setBodySchema(
     "/notes/create",
@@ -415,6 +422,98 @@ async function generateSwagger() {
       description: "Attendance sessions, classification, shift policy and duration totals for the selected IST date.",
       schema: { type: "object", example: { status: 1, message: "Attendance day details fetched successfully", data: [{ dateKey: "2026-12-01", timezone: "Asia/Kolkata", currentStatus: "CLOCKED_OUT", attendanceStatus: "PRESENT", dayType: "WORKING_DAY", hasAttendance: true, isHoliday: false, shiftStartTime: "09:00", shiftEndTime: "18:00", scheduledAutoClockOutAt: 1796128200000, sessions: [{ clockInAt: 1796115600000, clockOutAt: 1796148000000, autoClockedOut: false }], sessionCount: 1, workingMilliseconds: 28800000, breakMilliseconds: 0 }] } },
     };
+  }
+
+  const calendarMonth = generated.paths?.["/calendar/month"]?.post;
+  if (calendarMonth) {
+    calendarMonth.summary = "Get date-wise assigned-task and personal-note counts for a month";
+    calendarMonth.responses ||= {};
+    calendarMonth.responses["200"] = {
+      description: "One count object per date. The mobile application creates the calendar grid. Attendance is not included.",
+      schema: {
+        type: "object",
+        example: {
+          status: 1,
+          message: "Calendar data fetched successfully",
+          data: [{
+            year: 2026,
+            month: 12,
+            timezone: "Asia/Kolkata",
+            days: [
+              { dateKey: "2026-12-01", assignedTaskCount: 2, noteCount: 1 },
+              { dateKey: "2026-12-02", assignedTaskCount: 0, noteCount: 0 },
+            ],
+          }],
+        },
+      },
+    };
+  }
+
+  const calendarDayDetails = generated.paths?.["/calendar/day-details"]?.post;
+  if (calendarDayDetails) {
+    calendarDayDetails.summary = "Get assigned tasks and personal notes for one selected date";
+    calendarDayDetails.responses ||= {};
+    calendarDayDetails.responses["200"] = {
+      description: "Returns both lists for the selected date. Transferred task history is summary-only and cannot be submitted.",
+      schema: {
+        type: "object",
+        example: {
+          status: 1,
+          message: "Calendar day details fetched successfully",
+          data: [{
+            dateKey: "2026-12-01",
+            assignedTaskCount: 1,
+            noteCount: 1,
+            assignedTasks: [{
+              assignmentId: "64f000000000000000000020",
+              assignmentType: "Primary",
+              status: "In Progress",
+              isActive: true,
+              isHistory: false,
+              canSubmit: true,
+              title: "Field Visit",
+              description: "Visit the assigned area and submit the field report.",
+              startDateKey: "2026-12-01",
+              endDateKey: "2026-12-03",
+              documentCount: 1,
+            }],
+            notes: [{
+              _id: "64f000000000000000000040",
+              dateKey: "2026-12-01",
+              title: "Meeting Notes",
+              description: "Discussed the field visit.",
+            }],
+          }],
+        },
+      },
+    };
+  }
+
+  // People Issues Admin detail is identified by the unique People Issue _id.
+  // Keep employee identity in the response's submittedBy object, not in the request.
+  const peopleIssueAdminDetail = generated.paths?.["/people-issues/admin/detail"]?.post;
+  const peopleIssueAdminDetailBody = peopleIssueAdminDetail?.parameters?.find(
+    (parameter: any) => parameter?.in === "body" && parameter?.name === "body",
+  );
+  if (peopleIssueAdminDetailBody) {
+    peopleIssueAdminDetailBody.required = true;
+    peopleIssueAdminDetailBody.schema = {
+      type: "object",
+      required: ["issueId"],
+      properties: {
+        issueId: {
+          type: "string",
+          example: "64f000000000000000000020",
+        },
+      },
+    };
+  }
+  if (peopleIssueAdminDetail) {
+    peopleIssueAdminDetail.summary = "Get one People Issue detail by its unique issueId";
+    if (peopleIssueAdminDetail.responses?.["200"]) {
+      peopleIssueAdminDetail.responses["200"].description =
+        "Complete People Issue details, including submitter information and admin media URLs.";
+    }
   }
 
   const ensureQueryParameter = (path: string, method: string, name: string, description: string) => {

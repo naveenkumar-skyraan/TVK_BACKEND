@@ -4579,7 +4579,7 @@
         "tags": [
           "Calendar"
         ],
-        "summary": "Get monthly calendar markers for attendance, assigned tasks and personal notes",
+        "summary": "Get date-wise assigned-task and personal-note counts for a month",
         "parameters": [
           {
             "name": "body",
@@ -4601,104 +4601,127 @@
                   "minimum": 1,
                   "maximum": 12,
                   "example": 12
-                },
-                "selectedDate": {
-                  "type": "string",
-                  "example": "2026-12-01"
                 }
               }
-            }
+            },
+            "description": "Returns assigned-task and personal-note counts for each date. The mobile application creates the calendar grid."
           }
         ],
         "responses": {
           "200": {
-            "description": "Monthly calendar markers with optional selected-date details. Includes attendance, task and note markers.",
+            "description": "One count object per date. The mobile application creates the calendar grid. Attendance is not included.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Calendar data fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "year": {
-                            "type": "number",
-                            "example": 2026
-                          },
-                          "month": {
-                            "type": "number",
-                            "example": 12
-                          },
-                          "timezone": {
-                            "type": "string",
-                            "example": "Asia/Kolkata"
-                          },
-                          "days": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-01"
-                                },
-                                "attendanceStatus": {
-                                  "type": "string",
-                                  "example": "PRESENT"
-                                },
-                                "dayType": {
-                                  "type": "string",
-                                  "example": "WORKING_DAY"
-                                },
-                                "hasAttendance": {
-                                  "type": "boolean",
-                                  "example": true
-                                },
-                                "assignedTaskCount": {
-                                  "type": "number",
-                                  "example": 1
-                                },
-                                "noteCount": {
-                                  "type": "number",
-                                  "example": 1
-                                },
-                                "markers": {
-                                  "type": "array",
-                                  "example": [
-                                    "ATTENDANCE",
-                                    "ASSIGNED_TASK",
-                                    "MY_NOTES"
-                                  ],
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        }
+              "example": {
+                "status": 1,
+                "message": "Calendar data fetched successfully",
+                "data": [
+                  {
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "assignedTaskCount": 2,
+                        "noteCount": 1
+                      },
+                      {
+                        "dateKey": "2026-12-02",
+                        "assignedTaskCount": 0,
+                        "noteCount": 0
                       }
-                    }
+                    ]
                   }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/calendar/day-details": {
+      "post": {
+        "tags": [
+          "Calendar"
+        ],
+        "summary": "Get assigned tasks and personal notes for one selected date",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "dateKey"
+              ],
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
                 }
-              },
-              "xml": {
-                "name": "main"
+              }
+            },
+            "description": "Fetch the assigned tasks and personal notes associated with this dateKey."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns both lists for the selected date. Transferred task history is summary-only and cannot be submitted.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Calendar day details fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-01",
+                    "assignedTaskCount": 1,
+                    "noteCount": 1,
+                    "assignedTasks": [
+                      {
+                        "assignmentId": "64f000000000000000000020",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "isActive": true,
+                        "isHistory": false,
+                        "canSubmit": true,
+                        "assignedAt": "2026-11-30T10:00:00.000Z",
+                        "taskId": "64f000000000000000000010",
+                        "title": "Field Visit",
+                        "description": "Visit the assigned area and submit the field report.",
+                        "startDateKey": "2026-12-01",
+                        "endDateKey": "2026-12-03",
+                        "documentCount": 1
+                      }
+                    ],
+                    "notes": [
+                      {
+                        "_id": "64f000000000000000000040",
+                        "dateKey": "2026-12-01",
+                        "title": "Meeting Notes",
+                        "description": "Discussed the field visit.",
+                        "created_at": "2026-12-01T09:00:00.000Z",
+                        "updated_at": "2026-12-01T09:00:00.000Z"
+                      }
+                    ]
+                  }
+                ]
               }
             }
           },
@@ -5652,7 +5675,7 @@
         "tags": [
           "People Issues Admin"
         ],
-        "summary": "Get one People Issue detail belonging to the selected employee",
+        "summary": "Get one People Issue detail by its unique issueId",
         "parameters": [
           {
             "name": "body",
@@ -5660,21 +5683,10 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "issueId"
+              ],
               "properties": {
-                "required": {
-                  "type": "array",
-                  "example": [
-                    "employeeId",
-                    "issueId"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "employeeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
                 "issueId": {
                   "type": "string",
                   "example": "64f000000000000000000020"
@@ -5685,7 +5697,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Complete People Issue details for the selected employee and admin media URLs.",
+            "description": "Complete People Issue details, including submitter information and admin media URLs.",
             "schema": {
               "type": "object",
               "properties": {

@@ -77,7 +77,6 @@ export class PeopleIssueController {
 
   adminDetail: RequestHandler = async (req, res) => {
     const result = await this.peopleIssueService.adminDetail(
-      String(req.body?.employeeId || ""),
       String(req.body?.issueId || "")
     );
     return res.status(result.status ? 200 : 404).json(result);
