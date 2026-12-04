@@ -68,7 +68,7 @@ taskRouter.post(
   /* #swagger.parameters['endDate'] = { in: 'formData', type: 'string', required: true, default: '2026-12-10' } */
   /* #swagger.parameters['primaryEmployeeId'] = { in: 'formData', type: 'string', required: true, default: '64f000000000000000000001' } */
   /* #swagger.parameters['additionalEmployeeIds'] = { in: 'formData', type: 'string', required: false, default: '["64f000000000000000000002"]' } */
-  /* #swagger.parameters['documents'] = { in: 'formData', type: 'file', required: true } */
+  /* #swagger.parameters['documents'] = { in: 'formData', type: 'file', required: false, description: 'Optional original task documents. Repeat this field for each PDF, JPEG or PNG file.' } */
   authClass.authMiddelware,
   requireTaskAdmin,
   uploadTaskDocuments,
@@ -121,7 +121,7 @@ taskRouter.put(
 taskRouter.put(
   "/admin/tasks/:taskId",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Update task details or attach more original documents' */
+  /* #swagger.summary = 'Update task details, dates and/or attach more original documents; date changes sync active assignment snapshots' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.consumes = ['multipart/form-data'] */
   /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */

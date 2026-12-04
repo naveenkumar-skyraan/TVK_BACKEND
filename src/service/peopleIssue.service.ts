@@ -10,6 +10,7 @@ import { WardSchema } from "../model/ward.schema.js";
 import districtSchema from "../model/district.schema.js";
 import constituencySchema from "../model/constituency.schema.js";
 import { PeopleIssueModel } from "../model/peopleIssue.schema.js";
+import { PeopleIssueProblemTypeModel } from "../model/peopleIssueProblemType.schema.js";
 import { getIstDateKey, isValidDateKey } from "../helper/istDate.js";
 
 const success = (message: string, data: any = []): any => ({
@@ -148,7 +149,7 @@ const getAssignedPanjayths = async (userId: string): Promise<mongoose.Types.Obje
 };
 
 const getPublicApiBaseUrl = (): string => {
-  const configuredBaseUrl = String(process.env.BASE_API_URL || "").trim().replace(/\/+$/, "");
+  const configuredBaseUrl = String(process.env.BASE_API_URL || process.env.BASE_API || "").trim().replace(/\/+$/, "");
   if (configuredBaseUrl) return configuredBaseUrl;
   return `http://localhost:${process.env.PORT || 5067}`;
 };
@@ -156,15 +157,8 @@ const getPublicApiBaseUrl = (): string => {
 const mediaUrl = (media: any, mediaBasePath = "/people-issues/media"): string =>
   `${getPublicApiBaseUrl()}${mediaBasePath}/${encodeURIComponent(media.mediaId)}`;
 
-const PEOPLE_ISSUE_PROBLEM_TYPES = [
-  "Electricity",
-  "Road",
-  "School",
-  "Street light",
-  "Water",
-  "Others",
-  "Septic Tank",
-] as const;
+const normalizeProblemType = (value: string): string =>
+  value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
 const sanitizeMedia = (media: any, mediaBasePath = "/people-issues/media") => media ? ({
   mediaId: media.mediaId,
@@ -218,8 +212,14 @@ const sanitizeIssue = (issue: any, detail = false, mediaBasePath = "/people-issu
   return base;
 };
 
-const getUploadedFiles = (files: any, field: string): Express.Multer.File[] =>
-  Array.isArray(files?.[field]) ? files[field] as Express.Multer.File[] : [];
+const getUploadedFiles = (files: any, field: string): Express.Multer.File[] => {
+  // uploadPeopleIssueMedia uses multer.any(), which supplies a flat array of files.
+  // Keep object-shaped support as a defensive fallback for alternate middleware.
+  if (Array.isArray(files)) {
+    return files.filter((file: Express.Multer.File) => file.fieldname === field);
+  }
+  return Array.isArray(files?.[field]) ? files[field] as Express.Multer.File[] : [];
+};
 
 const resolveMediaMimeType = (file: Express.Multer.File): string => {
   if (file.mimetype !== "application/octet-stream") return file.mimetype;
@@ -242,9 +242,151 @@ const makeMedia = (file: Express.Multer.File) => ({
 
 export class PeopleIssueService {
   async problemTypes(): Promise<any> {
-    return success("People Issue problem types fetched successfully", {
-      options: PEOPLE_ISSUE_PROBLEM_TYPES.map((name) => ({ value: name, label: name })),
-    });
+    try {
+      const types = await PeopleIssueProblemTypeModel.find({ isActive: true })
+        .select("_id name sortOrder")
+        .sort({ sortOrder: 1, name: 1 })
+        .lean();
+      return success("People Issue problem types fetched successfully", {
+        options: types.map((item: any) => ({
+          _id: item._id,
+          value: item.name,
+          label: item.name,
+        })),
+      });
+    } catch (error: any) {
+      return failure("Unable to fetch People Issue problem types", [error.message]);
+    }
+  }
+
+  async adminCreateProblemType(adminId: string, input: any = {}): Promise<any> {
+    try {
+      const name = String(input.name || "").trim().replace(/\s+/g, " ");
+      if (!name) return failure("Problem type name is required");
+      if (name.length > 100) return failure("Problem type name must not exceed 100 characters");
+      const normalizedName = normalizeProblemType(name);
+      const existing = await PeopleIssueProblemTypeModel.findOne({ normalizedName }).select("_id").lean();
+      if (existing) return failure("A problem type with this name already exists");
+
+      if (input.isActive !== undefined && typeof input.isActive !== "boolean") {
+        return failure("isActive must be true or false");
+      }
+      let sortOrderValue: number;
+      if (input.sortOrder === undefined) {
+        const lastType = await PeopleIssueProblemTypeModel.findOne().sort({ sortOrder: -1 }).select("sortOrder").lean();
+        sortOrderValue = Number(lastType?.sortOrder || 0) + 10;
+      } else {
+        sortOrderValue = Number(input.sortOrder);
+      }
+      if (!Number.isInteger(sortOrderValue) || sortOrderValue < 0) {
+        return failure("sortOrder must be a non-negative integer");
+      }
+
+      const created = await PeopleIssueProblemTypeModel.create({
+        name,
+        normalizedName,
+        isActive: input.isActive === undefined ? true : input.isActive,
+        sortOrder: sortOrderValue,
+        createdBy: objectId(adminId),
+        updatedBy: objectId(adminId),
+      });
+      return success("People Issue problem type created successfully", created.toObject());
+    } catch (error: any) {
+      if (error?.code === 11000) return failure("A problem type with this name already exists");
+      return failure("Unable to create People Issue problem type", [error.message]);
+    }
+  }
+
+  async adminListProblemTypes(input: any = {}): Promise<any> {
+    try {
+      const page = Math.max(1, Math.floor(Number(input.page) || 1));
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)));
+      const query: any = {};
+      if (input.includeInactive === false || String(input.includeInactive).toLowerCase() === "false") {
+        query.isActive = true;
+      }
+      const search = String(input.search || "").trim();
+      if (search) query.name = { $regex: escapeRegex(search), $options: "i" };
+
+      const [problemTypes, total] = await Promise.all([
+        PeopleIssueProblemTypeModel.find(query)
+          .select("_id name isActive sortOrder created_at updated_at")
+          .sort({ sortOrder: 1, name: 1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .lean(),
+        PeopleIssueProblemTypeModel.countDocuments(query),
+      ]);
+      return success("People Issue problem types fetched successfully", {
+        problemTypes,
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      });
+    } catch (error: any) {
+      return failure("Unable to fetch People Issue problem types", [error.message]);
+    }
+  }
+
+  async adminUpdateProblemType(adminId: string, input: any = {}): Promise<any> {
+    try {
+      const problemTypeId = String(input.problemTypeId || "").trim();
+      if (!validObjectId(problemTypeId)) return failure("A valid problemTypeId is required");
+      const type = await PeopleIssueProblemTypeModel.findById(problemTypeId);
+      if (!type) return failure("Problem type was not found");
+      if (input.name === undefined && input.isActive === undefined && input.sortOrder === undefined) {
+        return failure("Provide at least one field to update: name, isActive or sortOrder");
+      }
+
+      if (input.name !== undefined) {
+        const name = String(input.name || "").trim().replace(/\s+/g, " ");
+        if (!name) return failure("Problem type name cannot be empty");
+        if (name.length > 100) return failure("Problem type name must not exceed 100 characters");
+        const normalizedName = normalizeProblemType(name);
+        const duplicate = await PeopleIssueProblemTypeModel.findOne({
+          normalizedName,
+          _id: { $ne: type._id },
+        }).select("_id").lean();
+        if (duplicate) return failure("A problem type with this name already exists");
+        type.name = name;
+        type.normalizedName = normalizedName;
+      }
+
+      if (input.isActive !== undefined) {
+        if (typeof input.isActive !== "boolean") return failure("isActive must be true or false");
+        type.isActive = input.isActive;
+      }
+      if (input.sortOrder !== undefined) {
+        const sortOrder = Number(input.sortOrder);
+        if (!Number.isInteger(sortOrder) || sortOrder < 0) {
+          return failure("sortOrder must be a non-negative integer");
+        }
+        type.sortOrder = sortOrder;
+      }
+      type.updatedBy = objectId(adminId);
+      await type.save();
+      return success("People Issue problem type updated successfully", type.toObject());
+    } catch (error: any) {
+      if (error?.code === 11000) return failure("A problem type with this name already exists");
+      return failure("Unable to update People Issue problem type", [error.message]);
+    }
+  }
+
+  async adminDeleteProblemType(adminId: string, input: any = {}): Promise<any> {
+    try {
+      const problemTypeId = String(input.problemTypeId || "").trim();
+      if (!validObjectId(problemTypeId)) return failure("A valid problemTypeId is required");
+      const type = await PeopleIssueProblemTypeModel.findById(problemTypeId);
+      if (!type) return failure("Problem type was not found");
+      type.isActive = false;
+      type.updatedBy = objectId(adminId);
+      await type.save();
+      return success("People Issue problem type deactivated successfully", {
+        _id: type._id,
+        name: type.name,
+        isActive: type.isActive,
+      });
+    } catch (error: any) {
+      return failure("Unable to deactivate People Issue problem type", [error.message]);
+    }
   }
 
   async memberSearch(userId: string, input: any = {}): Promise<any> {
@@ -379,6 +521,11 @@ export class PeopleIssueService {
       if (dateKey > getIstDateKey()) return failure("Issue date cannot be in the future");
       if (!problemType) return failure("Problem type is required");
       if (problemType.length > 100) return failure("Problem type must not exceed 100 characters");
+      const selectedProblemType = await PeopleIssueProblemTypeModel.findOne({
+        normalizedName: normalizeProblemType(problemType),
+        isActive: true,
+      }).select("name").lean();
+      if (!selectedProblemType) return failure("Selected problem type is invalid or inactive");
       if (!description) return failure("Issue description is required");
       if (description.length > 10000) return failure("Issue description must not exceed 10000 characters");
       if (!["Panchayat", "Village", "Ward", "By People"].includes(problemFor)) {
@@ -440,7 +587,7 @@ export class PeopleIssueService {
       const issue = await PeopleIssueModel.create({
         createdBy: objectId(userId),
         dateKey,
-        problemType,
+        problemType: selectedProblemType.name,
         description,
         problemFor,
         ...targetData,

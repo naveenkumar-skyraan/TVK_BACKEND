@@ -19,70 +19,6 @@
     }
   },
   "paths": {
-    "/people-issues/problem-types": {
-      "post": {
-        "tags": [
-          "People Issues"
-        ],
-        "summary": "List available People Issue problem types for the create form dropdown",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Problem type options for the People Issues dropdown.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "status": {
-                  "type": "number",
-                  "example": 1
-                },
-                "message": {
-                  "type": "string",
-                  "example": "People Issue problem types fetched successfully"
-                },
-                "data": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "options": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "value": {
-                              "type": "string",
-                              "example": "Electricity"
-                            },
-                            "label": {
-                              "type": "string",
-                              "example": "Electricity"
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "An active user account is required."
-          },
-          "503": {
-            "description": "People Issues service is temporarily unavailable."
-          }
-        }
-      }
-    },
     "/member/createMembers": {
       "post": {
         "tags": [
@@ -2136,6 +2072,37 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Employee options include employeeCode for display beneath the employee name.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employees fetched successfully",
+                "data": [
+                  {
+                    "employees": [
+                      {
+                        "_id": "64f000000000000000000001",
+                        "name": "Arun Kumar",
+                        "employeeCode": "TVK001",
+                        "mobile": "9876543210",
+                        "role": "User",
+                        "userRole": "Volunteer",
+                        "image": null
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2176,6 +2143,47 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Employee profile, geographical assignments and task summary.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employee profile fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "_id": "64f000000000000000000001",
+                      "employeeCode": "TVK001",
+                      "name": "Arun Kumar",
+                      "designation": "Volunteer",
+                      "mobile": "9876543210",
+                      "panjayths": [],
+                      "constituencies": [],
+                      "districts": []
+                    },
+                    "taskSummary": {
+                      "employeeCount": 2,
+                      "completedCount": 1,
+                      "revisionRequestedCount": 0,
+                      "statusCounts": {
+                        "Upcoming": 0,
+                        "In Progress": 1,
+                        "Submitted": 0,
+                        "Rejected": 0,
+                        "Completed": 1
+                      }
+                    },
+                    "profileDataAvailability": {
+                      "emailAvailable": true,
+                      "employeeCodeAvailable": true,
+                      "districtAvailable": true
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2240,6 +2248,36 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Selected employee task history with pagination and employee details.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employee tasks fetched successfully",
+                "data": [
+                  {
+                    "tasks": [],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 0,
+                      "totalPages": 0
+                    },
+                    "status": "All",
+                    "employee": {
+                      "_id": "64f000000000000000000001",
+                      "employeeCode": "TVK001",
+                      "name": "Arun Kumar",
+                      "designation": "Volunteer",
+                      "mobile": "9876543210",
+                      "image": null
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2293,6 +2331,25 @@
             "type": "string",
             "required": true,
             "example": "64f000000000000000000001"
+          },
+          {
+            "name": "additionalEmployeeIds",
+            "in": "formData",
+            "type": "string",
+            "required": false,
+            "description": "Optional JSON array of additional employee MongoDB IDs. Send [] when no additional employees are selected.",
+            "example": "[\"64f000000000000000000002\",\"64f000000000000000000003\"]"
+          },
+          {
+            "name": "documents",
+            "in": "formData",
+            "type": "array",
+            "required": false,
+            "description": "Optional original task documents. Omit this field when no documents are attached; repeat it for each PDF, JPEG or PNG file.",
+            "items": {
+              "type": "file"
+            },
+            "collectionFormat": "multi"
           }
         ],
         "responses": {
@@ -2307,6 +2364,52 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "201": {
+            "description": "Task created with its primary and additional employee assignments.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task created and assigned successfully",
+                "data": [
+                  {
+                    "task": {
+                      "_id": "64f000000000000000000010",
+                      "title": "Repair damaged road",
+                      "description": "Inspect and repair the damaged road.",
+                      "startDateKey": "2026-12-03",
+                      "endDateKey": "2026-12-10",
+                      "documents": [
+                        {
+                          "_id": "64f000000000000000000040",
+                          "originalName": "site-photo.jpg",
+                          "mimeType": "image/jpeg",
+                          "size": 245000,
+                          "previewUrl": "https://your-domain.com/backend/task/documents/64f000000000000000000040"
+                        }
+                      ]
+                    },
+                    "assignments": [
+                      {
+                        "_id": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "assignmentType": "Primary",
+                        "status": "Upcoming",
+                        "isActive": true
+                      },
+                      {
+                        "_id": "64f000000000000000000021",
+                        "employeeId": "64f000000000000000000002",
+                        "assignmentType": "Additional",
+                        "status": "Upcoming",
+                        "isActive": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2382,6 +2485,27 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Task list with active employee counts, per-status counts and pagination.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Tasks fetched successfully",
+                "data": [
+                  {
+                    "tasks": [],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 0,
+                      "totalPages": 0
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2415,6 +2539,34 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Task, assignment roster and status counts.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task details fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000010",
+                    "title": "Repair damaged road",
+                    "description": "Inspect and repair the damaged road.",
+                    "documents": [],
+                    "assignments": [],
+                    "employeeCount": 2,
+                    "completedCount": 1,
+                    "statusCounts": {
+                      "Upcoming": 0,
+                      "In Progress": 1,
+                      "Submitted": 0,
+                      "Rejected": 0,
+                      "Completed": 1
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2427,7 +2579,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Update task details or attach more original documents",
+        "summary": "Update task details, dates and/or attach more original documents; date changes sync active assignment snapshots",
         "consumes": [
           "multipart/form-data"
         ],
@@ -2470,8 +2622,13 @@
           {
             "name": "documents",
             "in": "formData",
-            "type": "file",
-            "required": false
+            "type": "array",
+            "required": false,
+            "items": {
+              "type": "file"
+            },
+            "collectionFormat": "multi",
+            "description": "Optional additional original task documents. Repeat this field for each PDF, JPEG or PNG file."
           }
         ],
         "responses": {
@@ -2486,6 +2643,24 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Updated task data and its stored original documents.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task updated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000010",
+                    "title": "Updated task title",
+                    "description": "Updated description.",
+                    "documents": []
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2805,6 +2980,30 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "The latest submitted work is returned to the same employee for revision.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task sent back to the same employee for revision",
+                "data": [
+                  {
+                    "assignment": {
+                      "_id": "64f000000000000000000020",
+                      "status": "In Progress",
+                      "isActive": true
+                    },
+                    "submission": {
+                      "_id": "64f000000000000000000030",
+                      "status": "Revision Requested",
+                      "revisionReason": "Please attach a clearer photograph."
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2838,6 +3037,28 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "All submission versions for the selected assignment, oldest first.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Submission history fetched successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "assignmentId": "64f000000000000000000020",
+                    "version": 1,
+                    "completionDescription": "Work completed.",
+                    "documents": [],
+                    "status": "Approved",
+                    "reviewedBy": "64f000000000000000000002",
+                    "reviewedAt": "2026-12-04T09:00:00.000Z"
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2867,6 +3088,10 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "submissionId",
+                "action"
+              ],
               "properties": {
                 "submissionId": {
                   "type": "string",
@@ -2874,6 +3099,10 @@
                 },
                 "action": {
                   "type": "string",
+                  "enum": [
+                    "approve",
+                    "reject"
+                  ],
                   "example": "reject"
                 },
                 "rejectionReason": {
@@ -2881,7 +3110,8 @@
                   "example": "The submitted proof is unclear."
                 }
               }
-            }
+            },
+            "description": "submissionId and action are required. rejectionReason is required only when action is reject."
           }
         ],
         "responses": {
@@ -2893,6 +3123,30 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "The latest submission is approved or rejected; rejection requires a reason.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task approved and completed successfully",
+                "data": [
+                  {
+                    "assignment": {
+                      "_id": "64f000000000000000000020",
+                      "status": "Completed",
+                      "isActive": true
+                    },
+                    "submission": {
+                      "_id": "64f000000000000000000030",
+                      "status": "Approved",
+                      "rejectionReason": ""
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -2973,6 +3227,27 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Your tasks fetched successfully",
+                "data": [
+                  {
+                    "tasks": [],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 0,
+                      "totalPages": 0
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -3006,6 +3281,35 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Task assignment details. Reassigned records return a history summary without original task description or documents.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task details fetched successfully",
+                "data": [
+                  {
+                    "assignment": {
+                      "_id": "64f000000000000000000020",
+                      "status": "In Progress",
+                      "isActive": true
+                    },
+                    "task": {
+                      "_id": "64f000000000000000000010",
+                      "title": "Repair damaged road",
+                      "description": "Inspect and repair the damaged road.",
+                      "documents": []
+                    },
+                    "canSubmit": true,
+                    "isHistory": false,
+                    "reassignmentMessage": null,
+                    "latestSubmission": null
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -3042,8 +3346,13 @@
           {
             "name": "documents",
             "in": "formData",
-            "type": "file",
-            "required": false
+            "type": "array",
+            "required": false,
+            "items": {
+              "type": "file"
+            },
+            "collectionFormat": "multi",
+            "description": "Optional proof documents. Omit this field when no proof is attached; repeat it for each PDF, JPEG or PNG file."
           }
         ],
         "responses": {
@@ -3158,6 +3467,17 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Submission history for the authenticated user's own assignment.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Submission history fetched successfully",
+                "data": []
+              }
+            }
           }
         },
         "security": [
@@ -3205,6 +3525,39 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Paginated task notifications and unread count.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task notifications fetched successfully",
+                "data": [
+                  {
+                    "notifications": [
+                      {
+                        "_id": "64f000000000000000000050",
+                        "taskId": "64f000000000000000000010",
+                        "assignmentId": "64f000000000000000000020",
+                        "type": "TASK_TRANSFERRED",
+                        "title": "Task transferred",
+                        "message": "The task is transferred; you cannot continue or submit this task anymore.",
+                        "isRead": false,
+                        "readAt": null
+                      }
+                    ],
+                    "unreadCount": 1,
+                    "pagination": {
+                      "page": 1,
+                      "limit": 20,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -3238,6 +3591,23 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Notification marked as read.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task notification marked as read",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000050",
+                    "isRead": true,
+                    "readAt": "2026-12-04T09:00:00.000Z"
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -3278,12 +3648,20 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Returns the authorized task document bytes inline by default; set download=true to request attachment download."
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
+        ],
+        "produces": [
+          "application/pdf",
+          "image/jpeg",
+          "image/png"
         ]
       }
     },
@@ -3392,9 +3770,16 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "action"
+              ],
               "properties": {
                 "action": {
                   "type": "string",
+                  "enum": [
+                    "CLOCK_IN",
+                    "CLOCK_OUT"
+                  ],
                   "example": "CLOCK_IN"
                 }
               }
@@ -3492,13 +3877,19 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "year",
+                "month"
+              ],
               "properties": {
                 "year": {
-                  "type": "number",
+                  "type": "integer",
                   "example": 2026
                 },
                 "month": {
-                  "type": "number",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12,
                   "example": 12
                 }
               }
@@ -3636,9 +4027,14 @@
                 "dateKey": {
                   "type": "string",
                   "example": "2026-12-01"
+                },
+                "date": {
+                  "type": "string",
+                  "example": "2026-12-01"
                 }
               }
-            }
+            },
+            "description": "Supply either dateKey or date in YYYY-MM-DD format."
           }
         ],
         "responses": {
@@ -3650,6 +4046,40 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Attendance sessions, classification, shift policy and duration totals for the selected IST date.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Attendance day details fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-01",
+                    "timezone": "Asia/Kolkata",
+                    "currentStatus": "CLOCKED_OUT",
+                    "attendanceStatus": "PRESENT",
+                    "dayType": "WORKING_DAY",
+                    "hasAttendance": true,
+                    "isHoliday": false,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "18:00",
+                    "scheduledAutoClockOutAt": 1796128200000,
+                    "sessions": [
+                      {
+                        "clockInAt": 1796115600000,
+                        "clockOutAt": 1796148000000,
+                        "autoClockedOut": false
+                      }
+                    ],
+                    "sessionCount": 1,
+                    "workingMilliseconds": 28800000,
+                    "breakMilliseconds": 0
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
@@ -3672,8 +4102,15 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "description"
+              ],
               "properties": {
                 "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "date": {
                   "type": "string",
                   "example": "2026-12-01"
                 },
@@ -3686,7 +4123,8 @@
                   "example": "Road damaged near school causing problems for students."
                 }
               }
-            }
+            },
+            "description": "Provide either dateKey or date in YYYY-MM-DD format. description is required; title is optional."
           }
         ],
         "responses": {
@@ -3773,12 +4211,20 @@
             "schema": {
               "type": "object",
               "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "date": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
                 "year": {
-                  "type": "number",
+                  "type": "integer",
                   "example": 2026
                 },
                 "month": {
-                  "type": "number",
+                  "type": "integer",
                   "example": 12
                 },
                 "search": {
@@ -3786,15 +4232,16 @@
                   "example": "electricity"
                 },
                 "page": {
-                  "type": "number",
+                  "type": "integer",
                   "example": 1
                 },
                 "limit": {
-                  "type": "number",
+                  "type": "integer",
                   "example": 20
                 }
               }
-            }
+            },
+            "description": "Filter by dateKey/date, or by year and month. search, page and limit are optional."
           }
         ],
         "responses": {
@@ -3909,6 +4356,9 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "noteId"
+              ],
               "properties": {
                 "noteId": {
                   "type": "string",
@@ -4001,6 +4451,9 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "noteId"
+              ],
               "properties": {
                 "noteId": {
                   "type": "string",
@@ -4010,16 +4463,21 @@
                   "type": "string",
                   "example": "2026-12-02"
                 },
+                "date": {
+                  "type": "string",
+                  "example": "2026-12-02"
+                },
                 "title": {
                   "type": "string",
                   "example": "Updated title"
                 },
                 "description": {
                   "type": "string",
-                  "example": "Updated description"
+                  "example": "Updated description."
                 }
               }
-            }
+            },
+            "description": "noteId is required. Provide at least one field to update: dateKey/date, title or description."
           }
         ],
         "responses": {
@@ -4105,6 +4563,9 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "noteId"
+              ],
               "properties": {
                 "noteId": {
                   "type": "string",
@@ -4189,13 +4650,19 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "year",
+                "month"
+              ],
               "properties": {
                 "year": {
-                  "type": "number",
+                  "type": "integer",
                   "example": 2026
                 },
                 "month": {
-                  "type": "number",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12,
                   "example": 12
                 },
                 "selectedDate": {
@@ -4696,23 +5163,35 @@
           {
             "name": "images",
             "in": "formData",
-            "type": "file",
+            "type": "array",
             "required": false,
-            "description": "Repeat this multipart field for every image file. Multiple files are supported."
+            "description": "Repeat this field for every image. Multiple images are supported; there is no application-level file-count or file-size limit.",
+            "items": {
+              "type": "file"
+            },
+            "collectionFormat": "multi"
           },
           {
             "name": "video",
             "in": "formData",
-            "type": "file",
+            "type": "array",
             "required": false,
-            "description": "Repeat this multipart field for every video file. Multiple files are supported."
+            "description": "Repeat this field for every video. Multiple videos are supported; there is no application-level file-count or file-size limit.",
+            "items": {
+              "type": "file"
+            },
+            "collectionFormat": "multi"
           },
           {
             "name": "audio",
             "in": "formData",
-            "type": "file",
+            "type": "array",
             "required": false,
-            "description": "Repeat this multipart field for every audio file. Multiple files are supported."
+            "description": "Repeat this field for every audio file. Multiple audio files are supported; there is no application-level file-count or file-size limit.",
+            "items": {
+              "type": "file"
+            },
+            "collectionFormat": "multi"
           }
         ],
         "responses": {
@@ -5214,6 +5693,298 @@
         ]
       }
     },
+    "/people-issues/problem-types": {
+      "post": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "List available People Issue problem types for the create form dropdown",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type options for the People Issues dropdown.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem types fetched successfully",
+                "data": [
+                  {
+                    "options": [
+                      {
+                        "_id": "64f000000000000000000030",
+                        "value": "Electricity",
+                        "label": "Electricity"
+                      },
+                      {
+                        "_id": "64f000000000000000000031",
+                        "value": "Road",
+                        "label": "Road"
+                      },
+                      {
+                        "_id": "64f000000000000000000032",
+                        "value": "School",
+                        "label": "School"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/create": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Create a problem type for the People Issues dropdown",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "example": "Drainage"
+                },
+                "sortOrder": {
+                  "type": "number",
+                  "example": 80
+                },
+                "isActive": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Problem type created successfully.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type created successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage",
+                    "isActive": true,
+                    "sortOrder": 80
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/list": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "List and search People Issue problem types, including inactive types",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "string",
+                  "example": ""
+                },
+                "includeInactive": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "page": {
+                  "type": "number",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "number",
+                  "example": 50
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated problem type master list.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem types fetched successfully",
+                "data": [
+                  {
+                    "problemTypes": [
+                      {
+                        "_id": "64f000000000000000000030",
+                        "name": "Drainage",
+                        "isActive": true,
+                        "sortOrder": 80
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 50,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/update": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Rename, reorder, activate or deactivate a People Issue problem type",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "problemTypeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000030"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Drainage and Sewage"
+                },
+                "sortOrder": {
+                  "type": "number",
+                  "example": 80
+                },
+                "isActive": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type updated successfully.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type updated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage and Sewage",
+                    "isActive": true,
+                    "sortOrder": 80
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/delete": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Deactivate a problem type so it is no longer offered for new People Issues",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "problemTypeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000030"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type deactivated. Historical People Issues are not modified.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type deactivated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage",
+                    "isActive": false
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/people-issues/admin/employees": {
       "post": {
         "tags": [
@@ -5704,11 +6475,33 @@
             "example": "0e2e8a35-4b23-4d18-8d61-2d2e8a2f1b31"
           }
         ],
-        "responses": {},
+        "responses": {
+          "200": {
+            "description": "Streams the requested People Issue media file for an authenticated admin."
+          }
+        },
         "security": [
           {
             "BearerAuth": []
           }
+        ],
+        "produces": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "image/heic",
+          "image/heif",
+          "video/mp4",
+          "video/quicktime",
+          "video/webm",
+          "video/3gpp",
+          "audio/mpeg",
+          "audio/mp4",
+          "audio/aac",
+          "audio/wav",
+          "audio/ogg",
+          "audio/webm",
+          "audio/amr"
         ]
       }
     },
@@ -5742,12 +6535,33 @@
           },
           "503": {
             "description": "People Issues service is temporarily unavailable."
+          },
+          "200": {
+            "description": "Streams the requested media file for the authenticated owner."
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
+        ],
+        "produces": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "image/heic",
+          "image/heif",
+          "video/mp4",
+          "video/quicktime",
+          "video/webm",
+          "video/3gpp",
+          "audio/mpeg",
+          "audio/mp4",
+          "audio/aac",
+          "audio/wav",
+          "audio/ogg",
+          "audio/webm",
+          "audio/amr"
         ]
       }
     }

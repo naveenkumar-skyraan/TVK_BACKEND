@@ -85,7 +85,7 @@ For the Flutter UI, display the `originalName` property for every image, video a
 
 ## Problem type dropdown
 
-Call `POST /people-issues/problem-types` with the authenticated user's Bearer JWT before rendering the create form dropdown. The response contains `data[0].options`, each with `value` and `label`. Current options are Electricity, Road, School, Street light, Water, Others and Septic Tank.
+Call `POST /people-issues/problem-types` with the authenticated user's Bearer JWT before rendering the create form dropdown. The response contains `data[0].options`, each with `_id`, `value` and `label`. The initial list is Electricity, Road, School, Street light, Water, Others and Septic Tank; Admin can add more types through the master-data APIs.
 
 ## Multiple media uploads
 
@@ -93,4 +93,30 @@ Call `POST /people-issues/problem-types` with the authenticated user's Bearer JW
 
 ## Media URLs
 
-Every returned `mediaUrl` is an absolute URL built from `BASE_API_URL` plus the People Issues media route. Configure `BASE_API_URL` to the public API base, including any reverse-proxy prefix (for example, `https://api.example.com/backend`). The mobile app can use `mediaUrl` directly to load or stream the attachment. User media routes require the user's Bearer JWT; admin media routes require an admin Bearer JWT.
+Every returned `mediaUrl` is an absolute URL built from `BASE_API_URL` or the existing `BASE_API` alias, plus the People Issues media route. Configure either variable to the public API base, including any reverse-proxy prefix (for example, `https://tvk.skyraantech.com/backend`). The mobile app can use `mediaUrl` directly to load or stream the attachment. User media routes require the user's Bearer JWT; admin media routes require an admin Bearer JWT.
+
+
+## Swagger ordering
+
+Swagger preserves the existing module order beginning with Member. People Issues remains the second-last section, followed by People Issues Admin as the final section. New endpoints are inserted within the relevant module section and do not move above existing modules.
+
+The media response URLs are returned as absolute URLs using the configured public API base URL, including the API prefix configured on the server.
+
+
+## Problem type master APIs
+
+Problem types are stored in the primary MongoDB database configured by `URL` (the TVK database). The initial values (Electricity, Road, School, Street light, Water, Others and Septic Tank) are inserted on first initialization only. Admin changes and deactivations are retained across restarts.
+
+All routes use `POST` and require a Bearer JWT. User dropdown listing requires an active User account. The master-data create/list/update/delete routes require an active Admin account.
+
+| Endpoint | Purpose | Request body |
+|---|---|---|
+| `POST /people-issues/problem-types` | List active dropdown options for the mobile app | None |
+| `POST /people-issues/admin/problem-types/create` | Add a type | `{ "name": "Drainage", "sortOrder": 80, "isActive": true }` (`sortOrder` and `isActive` are optional; omitted `sortOrder` appends the new type after the existing types) |
+| `POST /people-issues/admin/problem-types/list` | Search and manage all types, including inactive types | `{ "search": "", "includeInactive": true, "page": 1, "limit": 50 }` |
+| `POST /people-issues/admin/problem-types/update` | Rename, reorder, activate or deactivate a type | `{ "problemTypeId": "MONGODB_ID", "name": "Drainage and Sewage", "sortOrder": 80, "isActive": true }` |
+| `POST /people-issues/admin/problem-types/delete` | Deactivate a type | `{ "problemTypeId": "MONGODB_ID" }` |
+
+The delete endpoint is a soft delete: it sets `isActive` to `false`; it does not physically remove the record. Historical People Issues keep their original `problemType`. A deactivated type is hidden from the mobile dropdown and rejected by the People Issue create API. Use the update endpoint with `isActive: true` to reactivate it. The update endpoint accepts any subset of `name`, `sortOrder` and `isActive`, together with `problemTypeId`.
+
+The create API accepts only an existing active problem type. The server resolves the submitted value against the active master list and stores the canonical name. Duplicate names are prevented case-insensitively. `sortOrder` is a non-negative integer; lower values appear first in the mobile dropdown.

@@ -16,6 +16,7 @@ attendanceRouter.use((_req, res, next) => {
   next();
 });
 
+
 attendanceRouter.post(
   "/status",
   /* #swagger.tags = ['Attendance'] */

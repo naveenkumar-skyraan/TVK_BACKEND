@@ -21,7 +21,33 @@ export const initializePeopleIssuesDatabase = async (): Promise<void> => {
 
   initializationPromise = (async () => {
     const { PeopleIssueModel } = await import("../model/peopleIssue.schema.js");
+    const { PeopleIssueProblemTypeModel } = await import("../model/peopleIssueProblemType.schema.js");
     await ensureCollectionAndIndexes(PeopleIssueModel);
+    await ensureCollectionAndIndexes(PeopleIssueProblemTypeModel);
+
+    // Seed the initial dropdown values only when the master collection is empty.
+    // This prevents renamed/deactivated defaults from being re-created at the next restart.
+    const existingProblemTypeCount = await PeopleIssueProblemTypeModel.countDocuments();
+    if (existingProblemTypeCount === 0) {
+      const defaultProblemTypes = [
+        "Electricity",
+        "Road",
+        "School",
+        "Street light",
+        "Water",
+        "Others",
+        "Septic Tank",
+      ];
+      await PeopleIssueProblemTypeModel.insertMany(
+        defaultProblemTypes.map((name, index) => ({
+          name,
+          normalizedName: name.trim().toLowerCase(),
+          isActive: true,
+          sortOrder: (index + 1) * 10,
+        })),
+        { ordered: true }
+      );
+    }
     peopleIssuesDatabaseInitialized = true;
     
   })();

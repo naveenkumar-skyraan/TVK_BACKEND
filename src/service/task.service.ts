@@ -15,6 +15,12 @@ const isValidId = (id: string): boolean => mongoose.Types.ObjectId.isValid(id);
 const objectId = (id: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(id);
 const taskTimeZone = "Asia/Kolkata";
 
+const getPublicApiBaseUrl = (): string => {
+  const configuredBaseUrl = String(process.env.BASE_API_URL || process.env.BASE_API || "").trim().replace(/\/+$/, "");
+  if (configuredBaseUrl) return configuredBaseUrl;
+  return `http://localhost:${process.env.PORT || 5067}`;
+};
+
 const zonedDateKey = (date: Date): string => {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: taskTimeZone,
@@ -60,7 +66,7 @@ const failure = (message: string, data: any = []): any => ({
 // Keep all employee-facing transfer messages neutral. The previous assignee
 // must not learn who received the task after reassignment.
 const TASK_TRANSFERRED_MESSAGE =
-  "This task has been transferred. You can no longer continue or submit this task.";
+  "The task is transferred; you cannot continue or submit this task anymore.";
 
 const sanitizeTaskNotification = (notification: any): any => {
   const item = typeof notification?.toObject === "function" ? notification.toObject() : notification;
@@ -87,7 +93,7 @@ const sanitizeDocuments = (documents: any[] = []): any[] =>
       mimeType: item.mimeType,
       size: item.size,
       uploadedAt: item.uploadedAt,
-      previewUrl: `/task/documents/${item._id}`,
+      previewUrl: `${getPublicApiBaseUrl()}/task/documents/${item._id}`,
     };
   });
 
@@ -160,7 +166,7 @@ const getUsersByIds = async (ids: any[]): Promise<Map<string, any>> => {
   if (!uniqueIds.length) return new Map();
 
   const users = await UserSchema.find({ _id: { $in: uniqueIds.map(objectId) } })
-    .select("name mobile role userRole image s_delete")
+    .select("name mobile role userRole employeeCode image s_delete")
     .lean();
 
   return new Map(users.map((user: any) => [String(user._id), user]));
@@ -272,9 +278,6 @@ export class TaskService {
 
       if (!title || !description || !data.startDate || !data.endDate || !primaryEmployeeId) {
         return failure("Title, description, start date, end date and primary employee are required");
-      }
-      if (!files.length) {
-        return failure("At least one original task document is required");
       }
       if (title.length > 200 || description.length > 10000) {
         return failure("Task title or description exceeds the allowed length");
@@ -482,6 +485,7 @@ export class TaskService {
   }
 
   async updateTask(taskId: string, data: any, adminId: string, files: Express.Multer.File[] = []): Promise<any> {
+    let taskSaved = false;
     try {
       if (!isValidId(taskId)) return failure("Invalid task ID");
       const task = await TaskModel.findById(taskId);
@@ -513,15 +517,56 @@ export class TaskService {
       if (nextEnd < nextStart) return failure("End date cannot be before start date");
       updates.startDateKey = taskDateToIstDateKey(nextStart);
       updates.endDateKey = taskDateToIstDateKey(nextEnd);
+      const assignmentDatesChanged = data.startDate !== undefined || data.endDate !== undefined;
 
       if (files.length) {
         task.documents.push(...mapUploadedFiles(files, adminId));
       }
       Object.assign(task, updates);
       await task.save();
-      return success("Task updated successfully", sanitizeTask(task));
+      taskSaved = true;
+
+      // Keep every active assignment's date snapshot aligned with the task.
+      // Otherwise, a later reassignment could preserve a stale date range in
+      // the removed employee's History card. Completed/submitted/rejected
+      // statuses remain unchanged; only Upcoming/In Progress are recalculated.
+      let assignmentSyncWarning: string | undefined;
+      if (assignmentDatesChanged) {
+        try {
+          await TaskAssignmentModel.updateMany(
+            { taskId: objectId(taskId), isActive: true },
+            {
+              $set: {
+                assignedStartDate: nextStart,
+                assignedEndDate: nextEnd,
+                assignedStartDateKey: updates.startDateKey,
+                assignedEndDateKey: updates.endDateKey,
+              },
+            }
+          );
+          await TaskAssignmentModel.updateMany(
+            {
+              taskId: objectId(taskId),
+              isActive: true,
+              status: { $in: ["Upcoming", "In Progress"] },
+            },
+            { $set: { status: hasTaskStarted(nextStart) ? "In Progress" : "Upcoming" } }
+          );
+        } catch (_assignmentSyncError) {
+          // The task has been persisted, so return its success response and a
+          // retryable warning rather than asking the controller to delete files
+          // now referenced by the saved task.
+          assignmentSyncWarning = "Task details were saved, but active assignment dates could not be synchronized. Retry the same date update.";
+        }
+      }
+      return success("Task updated successfully", {
+        ...sanitizeTask(task),
+        ...(assignmentSyncWarning ? { assignmentSyncWarning } : {}),
+      });
     } catch (error: any) {
-      removeUploadedFiles(files);
+      // Once the task has been saved, uploaded files are referenced by the
+      // task record and must not be deleted even if assignment sync fails.
+      if (!taskSaved) removeUploadedFiles(files);
       return failure("Unable to update task", [error.message]);
     }
   }
@@ -1112,6 +1157,10 @@ export class TaskService {
           taskData.endDate = row.assignment.assignedEndDate || taskData.endDate;
           taskData.startDateKey = row.assignment.assignedStartDateKey || taskData.startDateKey;
           taskData.endDateKey = row.assignment.assignedEndDateKey || taskData.endDateKey;
+          // Reassigned users keep a minimal history card only. Do not expose
+          // the original task description or attachment links after transfer.
+          delete taskData.description;
+          taskData.documents = [];
         }
         return {
           assignmentId: row.assignment._id,
@@ -1179,6 +1228,10 @@ export class TaskService {
         taskData.endDate = assignment.assignedEndDate || taskData.endDate;
         taskData.startDateKey = assignment.assignedStartDateKey || taskData.startDateKey;
         taskData.endDateKey = assignment.assignedEndDateKey || taskData.endDateKey;
+        // A reassigned user may see a historical assignment summary only.
+        // Original task details and documents are no longer accessible.
+        delete taskData.description;
+        taskData.documents = [];
       }
       return success("Task details fetched successfully", {
         assignment: employeeAssignment,
@@ -1401,10 +1454,7 @@ export class TaskService {
           const assignment = await TaskAssignmentModel.findOne({
             taskId: task._id,
             employeeId: objectId(requesterId),
-            $or: [
-              { isActive: true },
-              { isActive: false, status: "Reassigned" },
-            ],
+            isActive: true,
           }).lean();
           if (!assignment) return { status: 0, message: "You are not allowed to view this document" };
         }

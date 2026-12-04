@@ -18,6 +18,26 @@ export class PeopleIssueController {
     return res.status(result.status ? 200 : 400).json(result);
   };
 
+  adminCreateProblemType: RequestHandler = async (req, res) => {
+    const result = await this.peopleIssueService.adminCreateProblemType(req.user!.id, req.body || {});
+    return res.status(result.status ? 201 : 400).json(result);
+  };
+
+  adminListProblemTypes: RequestHandler = async (req, res) => {
+    const result = await this.peopleIssueService.adminListProblemTypes(req.body || {});
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  adminUpdateProblemType: RequestHandler = async (req, res) => {
+    const result = await this.peopleIssueService.adminUpdateProblemType(req.user!.id, req.body || {});
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  adminDeleteProblemType: RequestHandler = async (req, res) => {
+    const result = await this.peopleIssueService.adminDeleteProblemType(req.user!.id, req.body || {});
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
   memberSearch: RequestHandler = async (req, res) => {
     const result = await this.peopleIssueService.memberSearch(req.user!.id, req.body || {});
     return res.status(result.status ? 200 : 400).json(result);

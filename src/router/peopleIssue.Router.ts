@@ -19,17 +19,6 @@ peopleIssueRouter.use((_req, res, next) => {
 });
 
 peopleIssueRouter.post(
-  "/problem-types",
-  /* #swagger.tags = ['People Issues'] */
-  /* #swagger.summary = 'List available People Issue problem types for the create form dropdown' */
-  /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.responses[200] = { description: 'Problem type options for the People Issues dropdown.', schema: { type: 'object', example: { status: 1, message: 'People Issue problem types fetched successfully', data: [{ options: [{ value: 'Electricity', label: 'Electricity' }, { value: 'Road', label: 'Road' }, { value: 'School', label: 'School' }, { value: 'Street light', label: 'Street light' }, { value: 'Water', label: 'Water' }, { value: 'Others', label: 'Others' }, { value: 'Septic Tank', label: 'Septic Tank' }] }] } } } */
-  authClass.authMiddelware,
-  requireTaskEmployee,
-  controller.problemTypes
-);
-
-peopleIssueRouter.post(
   "/member-search",
   /* #swagger.tags = ['People Issues'] */
   /* #swagger.summary = 'Search active members by Voter ID within the authenticated user assigned Panchayaths' */
@@ -82,7 +71,7 @@ peopleIssueRouter.post(
   /* #swagger.responses[401] = { description: 'Authentication required.' } */
   /* #swagger.responses[403] = { description: 'An active user account is required.' } */
   /* #swagger.responses[503] = { description: 'People Issues service is temporarily unavailable.' } */
-  /* #swagger.responses[201] = { description: 'People Issue created successfully.', schema: { type: 'object', example: { status: 1, message: 'People Issue submitted successfully', data: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school, causing problems for students and public.', problemFor: 'Ward', panjaythId: '64f000000000000000000010', villageId: '64f000000000000000000011', wardId: '64f000000000000000000012', images: [{ mediaId: 'IMAGE_MEDIA_ID', originalName: 'road-photo.jpg', mimeType: 'image/jpeg', sizeBytes: 245000, mediaUrl: 'https://api.example.com/backend/people-issues/media/IMAGE_MEDIA_ID' }], video: [], audio: [] }] } } } */
+  /* #swagger.responses[201] = { description: 'People Issue created successfully.', schema: { type: 'object', example: { status: 1, message: 'People Issue submitted successfully', data: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school, causing problems for students and public.', problemFor: 'Ward', panjaythId: '64f000000000000000000010', villageId: '64f000000000000000000011', wardId: '64f000000000000000000012', images: [{ mediaId: 'IMAGE_MEDIA_ID', originalName: 'road-photo.jpg', mimeType: 'image/jpeg', sizeBytes: 245000, mediaUrl: 'https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID' }], video: [], audio: [] }] } } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   uploadPeopleIssueMedia,
@@ -99,7 +88,7 @@ peopleIssueRouter.post(
   /* #swagger.responses[401] = { description: 'Authentication required.' } */
   /* #swagger.responses[403] = { description: 'An active user account is required.' } */
   /* #swagger.responses[503] = { description: 'People Issues service is temporarily unavailable.' } */
-  /* #swagger.responses[200] = { description: 'Paginated issue cards belonging to the authenticated user.', schema: { type: 'object', example: { status: 1, message: 'People Issues fetched successfully', data: [{ issues: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school, causing problems...', problemFor: 'Ward', targetName: 'Ward 1', imageThumbnail: 'https://api.example.com/backend/people-issues/media/IMAGE_MEDIA_ID', mediaCounts: { images: 1, video: 1, audio: 1 } }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } } } */
+  /* #swagger.responses[200] = { description: 'Paginated issue cards belonging to the authenticated user.', schema: { type: 'object', example: { status: 1, message: 'People Issues fetched successfully', data: [{ issues: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school, causing problems...', problemFor: 'Ward', targetName: 'Ward 1', imageThumbnail: 'https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID', mediaCounts: { images: 1, video: 1, audio: 1 } }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   controller.list
@@ -116,10 +105,70 @@ peopleIssueRouter.post(
   /* #swagger.responses[403] = { description: 'An active user account is required.' } */
   /* #swagger.responses[404] = { description: 'Issue not found or not owned by the authenticated user.' } */
   /* #swagger.responses[503] = { description: 'People Issues service is temporarily unavailable.' } */
-  /* #swagger.responses[200] = { description: 'Complete issue details and private attachment URLs.', schema: { type: 'object', example: { status: 1, message: 'People Issue details fetched successfully', data: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school, causing problems for students and public.', problemFor: 'Ward', panjaythSnapshot: 'Cheyyar', villageSnapshot: 'Alappudhur', wardSnapshot: 'Ward 1', images: [{ mediaId: 'IMAGE_MEDIA_ID', originalName: 'road-photo.jpg', mimeType: 'image/jpeg', sizeBytes: 245000, mediaUrl: 'https://api.example.com/backend/people-issues/media/IMAGE_MEDIA_ID' }], video: [{ mediaId: 'VIDEO_MEDIA_ID', originalName: 'road-video.mp4', mimeType: 'video/mp4', sizeBytes: 5000000, mediaUrl: 'https://api.example.com/backend/people-issues/media/VIDEO_MEDIA_ID' }], audio: [{ mediaId: 'AUDIO_MEDIA_ID', originalName: 'complaint.mp3', mimeType: 'audio/mpeg', sizeBytes: 800000, mediaUrl: 'https://api.example.com/backend/people-issues/media/AUDIO_MEDIA_ID' }] }] } } } */
+  /* #swagger.responses[200] = { description: 'Complete issue details and private attachment URLs.', schema: { type: 'object', example: { status: 1, message: 'People Issue details fetched successfully', data: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school, causing problems for students and public.', problemFor: 'Ward', panjaythSnapshot: 'Cheyyar', villageSnapshot: 'Alappudhur', wardSnapshot: 'Ward 1', images: [{ mediaId: 'IMAGE_MEDIA_ID', originalName: 'road-photo.jpg', mimeType: 'image/jpeg', sizeBytes: 245000, mediaUrl: 'https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID' }], video: [{ mediaId: 'VIDEO_MEDIA_ID', originalName: 'road-video.mp4', mimeType: 'video/mp4', sizeBytes: 5000000, mediaUrl: 'https://your-domain.com/backend/people-issues/media/VIDEO_MEDIA_ID' }], audio: [{ mediaId: 'AUDIO_MEDIA_ID', originalName: 'complaint.mp3', mimeType: 'audio/mpeg', sizeBytes: 800000, mediaUrl: 'https://your-domain.com/backend/people-issues/media/AUDIO_MEDIA_ID' }] }] } } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   controller.detail
+);
+
+peopleIssueRouter.post(
+  "/problem-types",
+  /* #swagger.tags = ['People Issues'] */
+  /* #swagger.summary = 'List available People Issue problem types for the create form dropdown' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.responses[200] = { description: 'Problem type options for the People Issues dropdown.', schema: { type: 'object', example: { status: 1, message: 'People Issue problem types fetched successfully', data: [{ options: [{ _id: '64f000000000000000000030', value: 'Electricity', label: 'Electricity' }, { _id: '64f000000000000000000031', value: 'Road', label: 'Road' }, { _id: '64f000000000000000000032', value: 'School', label: 'School' }] }] } } } */
+  authClass.authMiddelware,
+  requireTaskEmployee,
+  controller.problemTypes
+);
+
+// Admin master-data APIs for managing People Issue problem types.
+peopleIssueRouter.post(
+  "/admin/problem-types/create",
+  /* #swagger.tags = ['People Issues Admin'] */
+  /* #swagger.summary = 'Create a problem type for the People Issues dropdown' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { name: 'Drainage', sortOrder: 80, isActive: true } } */
+  /* #swagger.responses[201] = { description: 'Problem type created successfully.', schema: { type: 'object', example: { status: 1, message: 'People Issue problem type created successfully', data: [{ _id: '64f000000000000000000030', name: 'Drainage', isActive: true, sortOrder: 80 }] } } } */
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  controller.adminCreateProblemType
+);
+
+peopleIssueRouter.post(
+  "/admin/problem-types/list",
+  /* #swagger.tags = ['People Issues Admin'] */
+  /* #swagger.summary = 'List and search People Issue problem types, including inactive types' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { search: '', includeInactive: true, page: 1, limit: 50 } } */
+  /* #swagger.responses[200] = { description: 'Paginated problem type master list.', schema: { type: 'object', example: { status: 1, message: 'People Issue problem types fetched successfully', data: [{ problemTypes: [{ _id: '64f000000000000000000030', name: 'Drainage', isActive: true, sortOrder: 80 }], pagination: { page: 1, limit: 50, total: 1, totalPages: 1 } }] } } } */
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  controller.adminListProblemTypes
+);
+
+peopleIssueRouter.post(
+  "/admin/problem-types/update",
+  /* #swagger.tags = ['People Issues Admin'] */
+  /* #swagger.summary = 'Rename, reorder, activate or deactivate a People Issue problem type' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { problemTypeId: '64f000000000000000000030', name: 'Drainage and Sewage', sortOrder: 80, isActive: true } } */
+  /* #swagger.responses[200] = { description: 'Problem type updated successfully.', schema: { type: 'object', example: { status: 1, message: 'People Issue problem type updated successfully', data: [{ _id: '64f000000000000000000030', name: 'Drainage and Sewage', isActive: true, sortOrder: 80 }] } } } */
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  controller.adminUpdateProblemType
+);
+
+peopleIssueRouter.post(
+  "/admin/problem-types/delete",
+  /* #swagger.tags = ['People Issues Admin'] */
+  /* #swagger.summary = 'Deactivate a problem type so it is no longer offered for new People Issues' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { problemTypeId: '64f000000000000000000030' } } */
+  /* #swagger.responses[200] = { description: 'Problem type deactivated. Historical People Issues are not modified.', schema: { type: 'object', example: { status: 1, message: 'People Issue problem type deactivated successfully', data: [{ _id: '64f000000000000000000030', name: 'Drainage', isActive: false }] } } } */
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  controller.adminDeleteProblemType
 );
 
 // Admin-side People Issues navigation: employee directory first, then the
@@ -142,7 +191,7 @@ peopleIssueRouter.post(
   /* #swagger.summary = 'List People Issues submitted by the selected employee only; employeeId is required' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', filter: 'All', problemType: '', search: '', fromDate: '2026-12-01', toDate: '2026-12-31', page: 1, limit: 20 } } */
-  /* #swagger.responses[200] = { description: 'Paginated People Issues for the supplied employeeId only, with admin media URLs.', schema: { type: 'object', example: { status: 1, message: 'People Issues fetched successfully', data: [{ issues: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school...', problemFor: 'Ward', targetName: 'Ward 1', imageThumbnail: 'https://api.example.com/backend/people-issues/admin/media/IMAGE_MEDIA_ID', mediaCounts: { images: 1, video: 1, audio: 1 }, submittedBy: { _id: '64f000000000000000000001', name: 'Arun Kumar', employeeCode: 'TVK001', mobile: '9876543210' } }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } } } */
+  /* #swagger.responses[200] = { description: 'Paginated People Issues for the supplied employeeId only, with admin media URLs.', schema: { type: 'object', example: { status: 1, message: 'People Issues fetched successfully', data: [{ issues: [{ _id: '64f000000000000000000020', dateKey: '2026-12-02', problemType: 'Road', description: 'Road damaged near the school...', problemFor: 'Ward', targetName: 'Ward 1', imageThumbnail: 'https://your-domain.com/backend/people-issues/admin/media/IMAGE_MEDIA_ID', mediaCounts: { images: 1, video: 1, audio: 1 }, submittedBy: { _id: '64f000000000000000000001', name: 'Arun Kumar', employeeCode: 'TVK001', mobile: '9876543210' } }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   controller.adminList
