@@ -73,9 +73,6 @@ import type { ICaste, Iinactive, IMembers, ISearchSchema } from "../interface/me
 //   },
 // );
 
-// export default model<IMembers>("Members", membersSchema);
-
-
 const membersSchema = new Schema<IMembers>(
   {
     gender: { type: String },
@@ -140,6 +137,12 @@ const membersSchema = new Schema<IMembers>(
       updatedAt: "updated_at",
     },
   },
+);
+
+// Supports People Issues member lookup with assigned Panchayat and voterId cursor filters.
+membersSchema.index(
+  { panjaythId: 1, s_delete: 1, voterId: 1, _id: 1 },
+  { name: "idx_members_panjayth_voter_cursor" }
 );
 
 export default model<IMembers>("Members", membersSchema);

@@ -60,8 +60,8 @@ const peopleIssueSchema = new Schema<IPeopleIssue>(
 );
 
 peopleIssueSchema.index(
-  { createdBy: 1, dateKey: -1, created_at: -1 },
-  { name: "idx_people_issues_user_date" }
+  { createdBy: 1, dateKey: -1, created_at: -1, _id: -1 },
+  { name: "idx_people_issues_user_date_cursor" }
 );
 peopleIssueSchema.index(
   { createdBy: 1, problemFor: 1, created_at: -1 },

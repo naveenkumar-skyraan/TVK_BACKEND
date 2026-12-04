@@ -6,7 +6,7 @@ export class NoteController {
 
   create: RequestHandler = async (req, res) => {
     const result = await this.noteService.create(req.user!.id, req.body || {});
-    return res.status(result.status ? 201 : 400).json(result);
+    return res.status(result.status ? 200 : 400).json(result);
   };
 
   list: RequestHandler = async (req, res) => {

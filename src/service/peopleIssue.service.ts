@@ -12,6 +12,8 @@ import constituencySchema from "../model/constituency.schema.js";
 import { PeopleIssueModel } from "../model/peopleIssue.schema.js";
 import { PeopleIssueProblemTypeModel } from "../model/peopleIssueProblemType.schema.js";
 import { getIstDateKey, isValidDateKey } from "../helper/istDate.js";
+import { getApiBaseUrl } from "../helper/apiBaseUrl.js";
+import { decodeListCursor, encodeListCursor } from "../helper/cursorPagination.js";
 
 const success = (message: string, data: any = []): any => ({
   status: 1,
@@ -148,14 +150,8 @@ const getAssignedPanjayths = async (userId: string): Promise<mongoose.Types.Obje
   return activePanjayths.map((item: any) => objectId(String(item._id)));
 };
 
-const getPublicApiBaseUrl = (): string => {
-  const configuredBaseUrl = String(process.env.BASE_API_URL || process.env.BASE_API || "").trim().replace(/\/+$/, "");
-  if (configuredBaseUrl) return configuredBaseUrl;
-  return `http://localhost:${process.env.PORT || 5067}`;
-};
-
 const mediaUrl = (media: any, mediaBasePath = "/people-issues/media"): string =>
-  `${getPublicApiBaseUrl()}${mediaBasePath}/${encodeURIComponent(media.mediaId)}`;
+  `${getApiBaseUrl()}${mediaBasePath}/${encodeURIComponent(media.mediaId)}`;
 
 const normalizeProblemType = (value: string): string =>
   value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
@@ -241,18 +237,36 @@ const makeMedia = (file: Express.Multer.File) => ({
 });
 
 export class PeopleIssueService {
-  async problemTypes(): Promise<any> {
+  async problemTypes(cursor?: string): Promise<any> {
     try {
-      const types = await PeopleIssueProblemTypeModel.find({ isActive: true })
+      const limit = 10;
+      const query: any = { isActive: true };
+      if (cursor) {
+        const decoded = decodeListCursor(cursor);
+        if (!decoded || !Number.isInteger(Number(decoded.sortOrder)) || typeof decoded.name !== "string" || !validObjectId(decoded._id)) {
+          return failure("Invalid problem type cursor");
+        }
+        const cursorId = objectId(decoded._id);
+        query.$or = [
+          { sortOrder: { $gt: Number(decoded.sortOrder) } },
+          { sortOrder: Number(decoded.sortOrder), name: { $gt: decoded.name } },
+          { sortOrder: Number(decoded.sortOrder), name: decoded.name, _id: { $gt: cursorId } },
+        ];
+      }
+      const records = await PeopleIssueProblemTypeModel.find(query)
         .select("_id name sortOrder")
-        .sort({ sortOrder: 1, name: 1 })
+        .sort({ sortOrder: 1, name: 1, _id: 1 })
+        .limit(limit + 1)
         .lean();
+      const hasNextPage = records.length > limit;
+      const items = hasNextPage ? records.slice(0, limit) : records;
+      const last = items[items.length - 1] as any;
+      const nextCursor = hasNextPage && last
+        ? encodeListCursor({ sortOrder: last.sortOrder, name: last.name, _id: String(last._id) })
+        : null;
       return success("People Issue problem types fetched successfully", {
-        options: types.map((item: any) => ({
-          _id: item._id,
-          value: item.name,
-          label: item.name,
-        })),
+        options: items.map((item: any) => ({ _id: item._id, value: item.name, label: item.name })),
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to fetch People Issue problem types", [error.message]);
@@ -300,7 +314,7 @@ export class PeopleIssueService {
   async adminListProblemTypes(input: any = {}): Promise<any> {
     try {
       const page = Math.max(1, Math.floor(Number(input.page) || 1));
-      const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 50)));
+      const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 10)));
       const query: any = {};
       if (input.includeInactive === false || String(input.includeInactive).toLowerCase() === "false") {
         query.isActive = true;
@@ -311,7 +325,7 @@ export class PeopleIssueService {
       const [problemTypes, total] = await Promise.all([
         PeopleIssueProblemTypeModel.find(query)
           .select("_id name isActive sortOrder created_at updated_at")
-          .sort({ sortOrder: 1, name: 1 })
+          .sort({ sortOrder: 1, name: 1, _id: 1 })
           .skip((page - 1) * limit)
           .limit(limit)
           .lean(),
@@ -394,37 +408,37 @@ export class PeopleIssueService {
       const voterId = String(input.voterId ?? input.search ?? "").trim();
       if (voterId.length < 2) return failure("Enter at least 2 characters of the Voter ID");
       if (voterId.length > 40) return failure("Voter ID search must not exceed 40 characters");
-
       const allowedPanjaythIds = await getAssignedPanjayths(userId);
+      const limit = 10;
       if (!allowedPanjaythIds.length) {
-        return success("Matching members fetched successfully", {
-          members: [],
-          pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
-        });
+        return success("Matching members fetched successfully", { members: [], pagination: { limit, nextCursor: null, hasNextPage: false } });
       }
-
-      const page = Math.max(1, Math.floor(Number(input.page) || 1));
-      const limit = Math.min(20, Math.max(1, Math.floor(Number(input.limit) || 10)));
-      const query = {
+      const query: any = {
         voterId: { $regex: `^${escapeRegex(voterId)}`, $options: "i" },
         panjaythId: { $in: allowedPanjaythIds },
         s_delete: { $ne: 1 },
       };
-
-      const [members, total] = await Promise.all([
-        membersSchema.find(query)
-          .select("voterId fullName fatherName dateOfBirth gender profilepic distictId assemblyConstituencyId panjaythId villageId wardId")
-          .sort({ voterId: 1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
-        membersSchema.countDocuments(query),
-      ]);
-      const geography = await loadGeographyMaps(members);
-
+      if (input.cursor) {
+        const decoded = decodeListCursor(input.cursor);
+        if (!decoded || typeof decoded.voterId !== "string" || !validObjectId(decoded._id)) return failure("Invalid member search cursor");
+        query.$and = [{ $or: [
+          { voterId: { $gt: decoded.voterId } },
+          { voterId: decoded.voterId, _id: { $gt: objectId(decoded._id) } },
+        ] }];
+      }
+      const members = await membersSchema.find(query)
+        .select("voterId fullName fatherName dateOfBirth gender profilepic distictId assemblyConstituencyId panjaythId villageId wardId")
+        .sort({ voterId: 1, _id: 1 })
+        .limit(limit + 1)
+        .lean();
+      const hasNextPage = members.length > limit;
+      const items = hasNextPage ? members.slice(0, limit) : members;
+      const geography = await loadGeographyMaps(items);
+      const last: any = items[items.length - 1];
+      const nextCursor = hasNextPage && last ? encodeListCursor({ voterId: last.voterId, _id: String(last._id) }) : null;
       return success("Matching members fetched successfully", {
-        members: members.map((member: any) => mapMember(member, geography)),
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        members: items.map((member: any) => mapMember(member, geography)),
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to search members", [error.message]);
@@ -434,77 +448,47 @@ export class PeopleIssueService {
   async geographyOptions(userId: string, input: any = {}): Promise<any> {
     try {
       const allowedPanjaythIds = await getAssignedPanjayths(userId);
-      const page = Math.max(1, Math.floor(Number(input.page) || 1));
-      const limit = Math.min(100, Math.max(1, Math.floor(Number(input.limit) || 20)));
+      const limit = 10;
       const search = String(input.search || "").trim();
       const nameFilter = search ? { name: { $regex: escapeRegex(search), $options: "i" } } : {};
       const panjaythId = String(input.panjaythId || "").trim();
       const villageId = String(input.villageId || "").trim();
-
+      const cursor = input.cursor ? decodeListCursor(input.cursor) : null;
+      if (input.cursor && (!cursor || typeof cursor.name !== "string" || !validObjectId(cursor._id))) return failure("Invalid geography cursor");
+      const applyCursor = (query: any) => {
+        if (cursor) query.$and = [{ $or: [
+          { name: { $gt: cursor.name } },
+          { name: cursor.name, _id: { $gt: objectId(cursor._id) } },
+        ] }];
+        return query;
+      };
+      const paginate = async (model: any, query: any, projection: string, level: string, parentKey?: string) => {
+        const records = await model.find(applyCursor(query)).select(projection).sort({ name: 1, _id: 1 }).limit(limit + 1).lean();
+        const hasNextPage = records.length > limit;
+        const items = hasNextPage ? records.slice(0, limit) : records;
+        const last: any = items[items.length - 1];
+        const nextCursor = hasNextPage && last ? encodeListCursor({ name: last.name, _id: String(last._id) }) : null;
+        return success(`${level} options fetched successfully`, {
+          level,
+          options: items.map((item: any) => ({ _id: item._id, name: item.name, ...(parentKey ? { [parentKey]: item[parentKey] } : {}) })),
+          pagination: { limit, nextCursor, hasNextPage },
+        });
+      };
       if (!panjaythId) {
         if (villageId) return failure("Provide panjaythId before villageId");
-        const query: any = {
-          _id: { $in: allowedPanjaythIds },
-          s_delete: { $ne: 1 },
-          ...nameFilter,
-        };
-        const [options, total] = await Promise.all([
-          panjayathSchema.find(query).select("name").sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
-          panjayathSchema.countDocuments(query),
-        ]);
-        return success("Panchayat options fetched successfully", {
-          level: "Panchayat",
-          options: options.map((item: any) => ({ _id: item._id, name: item.name })),
-          pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-        });
+        return paginate(panjayathSchema, { _id: { $in: allowedPanjaythIds }, s_delete: { $ne: 1 }, ...nameFilter }, "name", "Panchayat");
       }
-
       if (!validObjectId(panjaythId)) return failure("Invalid panjaythId");
       const selectedPanjaythId = objectId(panjaythId);
-      if (!allowedPanjaythIds.some((id) => id.equals(selectedPanjaythId))) {
-        return failure("Selected Panchayat is outside your assigned area");
-      }
-
+      if (!allowedPanjaythIds.some((id) => id.equals(selectedPanjaythId))) return failure("Selected Panchayat is outside your assigned area");
       if (!villageId) {
-        const query: any = {
-          panjaythId: selectedPanjaythId,
-          s_delete: { $ne: 1 },
-          ...nameFilter,
-        };
-        const [options, total] = await Promise.all([
-          villageSchema.find(query).select("name panjaythId").sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
-          villageSchema.countDocuments(query),
-        ]);
-        return success("Village options fetched successfully", {
-          level: "Village",
-          options: options.map((item: any) => ({ _id: item._id, name: item.name })),
-          pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-        });
+        return paginate(villageSchema, { panjaythId: selectedPanjaythId, s_delete: { $ne: 1 }, ...nameFilter }, "name panjaythId", "Village", "panjaythId");
       }
-
       if (!validObjectId(villageId)) return failure("Invalid villageId");
       const selectedVillageId = objectId(villageId);
-      const village = await villageSchema.findOne({
-        _id: selectedVillageId,
-        panjaythId: selectedPanjaythId,
-        s_delete: { $ne: 1 },
-      }).select("_id").lean();
+      const village = await villageSchema.findOne({ _id: selectedVillageId, panjaythId: selectedPanjaythId, s_delete: { $ne: 1 } }).select("_id").lean();
       if (!village) return failure("Selected Village does not belong to the selected Panchayat or is inactive");
-
-      const query: any = {
-        villageId: selectedVillageId,
-        s_delete: { $ne: 1 },
-        ...nameFilter,
-      };
-      const [options, total] = await Promise.all([
-        WardSchema.find(query).select("name villageId").sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
-        WardSchema.countDocuments(query),
-      ]);
-      return success("Ward options fetched successfully", {
-        level: "Ward",
-        options: options.map((item: any) => ({ _id: item._id, name: item.name })),
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-      });
+      return paginate(WardSchema, { villageId: selectedVillageId, s_delete: { $ne: 1 }, ...nameFilter }, "name villageId", "Ward", "villageId");
     } catch (error: any) {
       return failure("Unable to fetch People Issues geographical options", [error.message]);
     }
@@ -604,37 +588,42 @@ export class PeopleIssueService {
 
   async list(userId: string, filters: any = {}): Promise<any> {
     try {
-      const page = Math.max(1, Math.floor(Number(filters.page) || 1));
-      const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+      const limit = 10;
       const query: any = { createdBy: objectId(userId) };
-
       const selectedFilter = String(filters.filter || filters.problemFor || "All").trim();
       if (selectedFilter && selectedFilter !== "All") {
-        if (selectedFilter === "Others") {
-          query.problemType = /^Others$/i;
-        } else if (["Panchayat", "Village", "Ward", "By People"].includes(selectedFilter)) {
-          query.problemFor = selectedFilter;
-        } else {
-          return failure("Filter must be All, By People, Panchayat, Village, Ward or Others");
-        }
+        if (selectedFilter === "Others") query.problemType = /^Others$/i;
+        else if (["Panchayat", "Village", "Ward", "By People"].includes(selectedFilter)) query.problemFor = selectedFilter;
+        else return failure("Filter must be All, By People, Panchayat, Village, Ward or Others");
       }
-
       if (filters.problemType !== undefined && String(filters.problemType).trim()) {
         query.problemType = String(filters.problemType).trim();
       }
-
-      const [issues, total] = await Promise.all([
-        PeopleIssueModel.find(query)
-          .sort({ dateKey: -1, created_at: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
-        PeopleIssueModel.countDocuments(query),
-      ]);
-
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        const cursorDate = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+        if (!decoded || typeof decoded.dateKey !== "string" || !cursorDate || Number.isNaN(cursorDate.getTime()) || !validObjectId(decoded._id)) {
+          return failure("Invalid People Issues cursor");
+        }
+        query.$or = [
+          { dateKey: { $lt: decoded.dateKey } },
+          { dateKey: decoded.dateKey, created_at: { $lt: cursorDate } },
+          { dateKey: decoded.dateKey, created_at: cursorDate, _id: { $lt: objectId(decoded._id) } },
+        ];
+      }
+      const issues = await PeopleIssueModel.find(query)
+        .sort({ dateKey: -1, created_at: -1, _id: -1 })
+        .limit(limit + 1)
+        .lean();
+      const hasNextPage = issues.length > limit;
+      const items = hasNextPage ? issues.slice(0, limit) : issues;
+      const last: any = items[items.length - 1];
+      const nextCursor = hasNextPage && last
+        ? encodeListCursor({ dateKey: last.dateKey, createdAt: new Date(last.created_at).toISOString(), _id: String(last._id) })
+        : null;
       return success("People Issues fetched successfully", {
-        issues: issues.map((issue: any) => sanitizeIssue(issue, false)),
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        issues: items.map((issue: any) => sanitizeIssue(issue, false)),
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to fetch People Issues", [error.message]);
@@ -657,60 +646,47 @@ export class PeopleIssueService {
 
   async adminEmployees(filters: any = {}): Promise<any> {
     try {
-      const page = Math.max(1, Math.floor(Number(filters.page) || 1));
-      const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+      const limit = 10;
       const search = String(filters.search || "").trim();
       const employeeMatch: any = { role: "User", s_delete: { $ne: 1 } };
       if (search) {
         const safeSearch = escapeRegex(search);
-        employeeMatch.$or = [
-          { name: { $regex: safeSearch, $options: "i" } },
-          { employeeCode: { $regex: safeSearch, $options: "i" } },
-        ];
+        employeeMatch.$or = [{ name: { $regex: safeSearch, $options: "i" } }, { employeeCode: { $regex: safeSearch, $options: "i" } }];
         if (/^\d+$/.test(search)) employeeMatch.$or.push({ mobile: Number(search) });
       }
-
-      // Return the active employee directory, including employees with zero issues.
-      // This matches the first screen in the admin Figma flow.
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        if (!decoded || typeof decoded.name !== "string" || !validObjectId(decoded._id)) return failure("Invalid employee cursor");
+        const cursorFilter = { $or: [{ name: { $gt: decoded.name } }, { name: decoded.name, _id: { $gt: objectId(decoded._id) } }] };
+        if (employeeMatch.$or) {
+          employeeMatch.$and = [{ $or: employeeMatch.$or }, cursorFilter];
+          delete employeeMatch.$or;
+        } else employeeMatch.$or = cursorFilter.$or;
+      }
       const pipeline: any[] = [
         { $match: employeeMatch },
-        { $lookup: {
-          from: PeopleIssueModel.collection.name,
-          let: { employeeId: "$_id" },
-          pipeline: [
-            { $match: { $expr: { $eq: ["$createdBy", "$$employeeId"] } } },
-            { $group: { _id: null, issueCount: { $sum: 1 }, latestIssueDate: { $max: "$dateKey" } } },
-          ],
-          as: "issueStats",
-        } },
+        { $lookup: { from: PeopleIssueModel.collection.name, let: { employeeId: "$_id" }, pipeline: [
+          { $match: { $expr: { $eq: ["$createdBy", "$$employeeId"] } } },
+          { $group: { _id: null, issueCount: { $sum: 1 }, latestIssueDate: { $max: "$dateKey" } } },
+        ], as: "issueStats" } },
         { $addFields: {
           issueCount: { $ifNull: [{ $arrayElemAt: ["$issueStats.issueCount", 0] }, 0] },
           latestIssueDate: { $ifNull: [{ $arrayElemAt: ["$issueStats.latestIssueDate", 0] }, null] },
         } },
         { $project: {
-          _id: 1,
-          name: { $ifNull: ["$name", ""] },
-          employeeCode: { $ifNull: ["$employeeCode", null] },
+          _id: 1, name: { $ifNull: ["$name", ""] }, employeeCode: { $ifNull: ["$employeeCode", null] },
           mobile: { $cond: [{ $ifNull: ["$mobile", false] }, { $toString: "$mobile" }, null] },
-          designation: { $ifNull: ["$userRole", null] },
-          image: { $ifNull: ["$image", null] },
-          issueCount: 1,
-          latestIssueDate: 1,
+          designation: { $ifNull: ["$userRole", null] }, image: { $ifNull: ["$image", null] }, issueCount: 1, latestIssueDate: 1,
         } },
         { $sort: { name: 1, _id: 1 } },
-        { $facet: {
-          employees: [{ $skip: (page - 1) * limit }, { $limit: limit }],
-          total: [{ $count: "count" }],
-        } },
+        { $limit: limit + 1 },
       ];
-
-      const [result] = await UserSchema.aggregate(pipeline);
-      const employees = result?.employees || [];
-      const total = result?.total?.[0]?.count || 0;
-      return success("Employees fetched successfully", {
-        employees,
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-      });
+      const rows = await UserSchema.aggregate(pipeline).allowDiskUse(true);
+      const hasNextPage = rows.length > limit;
+      const employees = hasNextPage ? rows.slice(0, limit) : rows;
+      const last: any = employees[employees.length - 1];
+      const nextCursor = hasNextPage && last ? encodeListCursor({ name: last.name, _id: String(last._id) }) : null;
+      return success("Employees fetched successfully", { employees, pagination: { limit, nextCursor, hasNextPage } });
     } catch (error: any) {
       return failure("Unable to fetch employees for People Issues", [error.message]);
     }
@@ -718,8 +694,7 @@ export class PeopleIssueService {
 
   async adminList(filters: any = {}): Promise<any> {
     try {
-      const page = Math.max(1, Math.floor(Number(filters.page) || 1));
-      const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+      const limit = 10;
       const employeeId = String(filters.employeeId || "").trim();
       if (!validObjectId(employeeId)) return failure("A valid employeeId is required to fetch that employee's People Issues");
       const employee = await UserSchema.findOne({ _id: objectId(employeeId), role: "User", s_delete: { $ne: 1 } }).select("_id").lean();
@@ -767,14 +742,27 @@ export class PeopleIssueService {
         query.$and = [{ $or: searchConditions }];
       }
 
-      const [issues, total] = await Promise.all([
-        PeopleIssueModel.find(query)
-          .sort({ dateKey: -1, created_at: -1, _id: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
-        PeopleIssueModel.countDocuments(query),
-      ]);
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        const cursorDate = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+        if (!decoded || typeof decoded.dateKey !== "string" || !cursorDate || Number.isNaN(cursorDate.getTime()) || !validObjectId(decoded._id)) return failure("Invalid People Issues cursor");
+        const cursorFilter = { $or: [
+          { dateKey: { $lt: decoded.dateKey } },
+          { dateKey: decoded.dateKey, created_at: { $lt: cursorDate } },
+          { dateKey: decoded.dateKey, created_at: cursorDate, _id: { $lt: objectId(decoded._id) } },
+        ] };
+        query.$and = [...(query.$and || []), cursorFilter];
+      }
+      const issueRows = await PeopleIssueModel.find(query)
+        .sort({ dateKey: -1, created_at: -1, _id: -1 })
+        .limit(limit + 1)
+        .lean();
+      const hasNextPage = issueRows.length > limit;
+      const issues = hasNextPage ? issueRows.slice(0, limit) : issueRows;
+      const lastIssue: any = issues[issues.length - 1];
+      const nextCursor = hasNextPage && lastIssue
+        ? encodeListCursor({ dateKey: lastIssue.dateKey, createdAt: new Date(lastIssue.created_at).toISOString(), _id: String(lastIssue._id) })
+        : null;
       const submitterIds = [...new Set(issues.map((issue: any) => String(issue.createdBy)).filter(validObjectId))];
       const submitters = submitterIds.length
         ? await UserSchema.find({ _id: { $in: submitterIds.map(objectId) } })
@@ -798,7 +786,7 @@ export class PeopleIssueService {
             } : null;
           })(),
         })),
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to fetch People Issues for admin", [error.message]);

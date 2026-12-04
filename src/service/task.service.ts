@@ -10,16 +10,12 @@ import panjayathSchema from "../model/panjayath.schema.js";
 import constituencySchema from "../model/constituency.schema.js";
 import districtSchema from "../model/district.schema.js";
 import { isValidDateKey, taskDateToIstDateKey } from "../helper/istDate.js";
+import { getApiBaseUrl } from "../helper/apiBaseUrl.js";
+import { decodeListCursor, encodeListCursor } from "../helper/cursorPagination.js";
 
 const isValidId = (id: string): boolean => mongoose.Types.ObjectId.isValid(id);
 const objectId = (id: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(id);
 const taskTimeZone = "Asia/Kolkata";
-
-const getPublicApiBaseUrl = (): string => {
-  const configuredBaseUrl = String(process.env.BASE_API_URL || process.env.BASE_API || "").trim().replace(/\/+$/, "");
-  if (configuredBaseUrl) return configuredBaseUrl;
-  return `http://localhost:${process.env.PORT || 5067}`;
-};
 
 const zonedDateKey = (date: Date): string => {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -93,7 +89,7 @@ const sanitizeDocuments = (documents: any[] = []): any[] =>
       mimeType: item.mimeType,
       size: item.size,
       uploadedAt: item.uploadedAt,
-      previewUrl: `${getPublicApiBaseUrl()}/task/documents/${item._id}`,
+      previewUrl: `${getApiBaseUrl()}/task/documents/${item._id}`,
     };
   });
 
@@ -233,34 +229,38 @@ const normalizeTaskDateFilter = (value: unknown): string | null => {
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export class TaskService {
-  async getEmployeeOptions(search = "", page = 1, limit = 20): Promise<any> {
+  async getEmployeeOptions(search = "", cursor?: string): Promise<any> {
     try {
-      const safePage = Math.max(1, Number(page) || 1);
-      const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+      const limit = 10;
       const query: any = { role: "User", s_delete: { $ne: 1 } };
-      if (search.trim()) {
+      const normalizedSearch = String(search || "").trim();
+      if (normalizedSearch) {
         query.$or = [
-          { name: { $regex: search.trim(), $options: "i" } },
-          { mobile: Number.isNaN(Number(search.trim())) ? -1 : Number(search.trim()) },
-          { userRole: { $regex: search.trim(), $options: "i" } },
-          { employeeCode: { $regex: search.trim(), $options: "i" } },
+          { name: { $regex: escapeRegex(normalizedSearch), $options: "i" } },
+          { mobile: /^\d+$/.test(normalizedSearch) ? Number(normalizedSearch) : -1 },
+          { userRole: { $regex: escapeRegex(normalizedSearch), $options: "i" } },
+          { employeeCode: { $regex: escapeRegex(normalizedSearch), $options: "i" } },
         ];
       }
-
-      const [employees, total] = await Promise.all([
-        UserSchema.find(query)
-          .select("name mobile role userRole image employeeCode")
-          .sort({ name: 1 })
-          .skip((safePage - 1) * safeLimit)
-          .limit(safeLimit)
-          .lean(),
-        UserSchema.countDocuments(query),
-      ]);
-
-      return success("Employees fetched successfully", {
-        employees,
-        pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) },
-      });
+      if (cursor) {
+        const decoded = decodeListCursor(cursor);
+        if (!decoded || typeof decoded.name !== "string" || !isValidId(String(decoded._id))) return failure("Invalid employee cursor");
+        const cursorFilter = { $or: [{ name: { $gt: decoded.name } }, { name: decoded.name, _id: { $gt: objectId(String(decoded._id)) } }] };
+        if (query.$or) {
+          query.$and = [{ $or: query.$or }, cursorFilter];
+          delete query.$or;
+        } else query.$or = cursorFilter.$or;
+      }
+      const records = await UserSchema.find(query)
+        .select("name mobile role userRole image employeeCode")
+        .sort({ name: 1, _id: 1 })
+        .limit(limit + 1)
+        .lean();
+      const hasNextPage = records.length > limit;
+      const employees = hasNextPage ? records.slice(0, limit) : records;
+      const last: any = employees[employees.length - 1];
+      const nextCursor = hasNextPage && last ? encodeListCursor({ name: last.name || "", _id: String(last._id) }) : null;
+      return success("Employees fetched successfully", { employees, pagination: { limit, nextCursor, hasNextPage } });
     } catch (error: any) {
       return failure("Unable to fetch employees", [error.message]);
     }
@@ -1005,58 +1005,31 @@ export class TaskService {
   async listEmployeeTasks(employeeId: string, filters: any = {}, includeLatestSubmission = false): Promise<any> {
     try {
       if (!isValidId(employeeId)) return failure("Invalid employee ID");
-
-      const page = Math.max(1, Number(filters.page) || 1);
-      const limit = Math.min(100, Math.max(1, Number(filters.limit) || 20));
+      const limit = 10;
       const status = String(filters.status || "All").trim();
       const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"];
       if (!allowedStatuses.includes(status)) return failure("Unsupported task status filter");
-      if (["All", "Today", "Upcoming", "In Progress"].includes(status)) {
-        await refreshStartedAssignments(employeeId);
-      }
+      if (["All", "Today", "Upcoming", "In Progress"].includes(status)) await refreshStartedAssignments(employeeId);
 
       const isReassignedHistory = status === "History" || status === "Reassigned";
-      const assignmentMatch: any = {
-        employeeId: objectId(employeeId),
-        isActive: isReassignedHistory ? false : true,
-      };
-      if (isReassignedHistory) {
-        assignmentMatch.status = "Reassigned";
-      } else if (["Upcoming", "In Progress", "Submitted", "Completed", "Rejected"].includes(status)) {
-        assignmentMatch.status = status;
-      }
+      const assignmentMatch: any = { employeeId: objectId(employeeId), isActive: isReassignedHistory ? false : true };
+      if (isReassignedHistory) assignmentMatch.status = "Reassigned";
+      else if (["Upcoming", "In Progress", "Submitted", "Completed", "Rejected"].includes(status)) assignmentMatch.status = status;
       if (status === "Re-assign" || status === "Reassign") {
         assignmentMatch.status = "In Progress";
-        const revisionRows = await TaskSubmissionModel.find({
-          employeeId: objectId(employeeId),
-          status: "Revision Requested",
-        }).select("_id").lean();
+        const revisionRows = await TaskSubmissionModel.find({ employeeId: objectId(employeeId), status: "Revision Requested" }).select("_id").lean();
         const revisionIds = revisionRows.map((item: any) => item._id);
-        if (!revisionIds.length) {
-          return success("Your tasks fetched successfully", {
-            tasks: [],
-            pagination: { page, limit, total: 0, totalPages: 0 },
-          });
-        }
+        if (!revisionIds.length) return success("Your tasks fetched successfully", { tasks: [], pagination: { limit, nextCursor: null, hasNextPage: false } });
         assignmentMatch.latestSubmissionId = { $in: revisionIds };
       }
 
       const pipeline: any[] = [
         { $match: assignmentMatch },
-        {
-          $lookup: {
-            from: "tasks",
-            localField: "taskId",
-            foreignField: "_id",
-            as: "task",
-          },
-        },
+        { $lookup: { from: "tasks", localField: "taskId", foreignField: "_id", as: "task" } },
         { $unwind: "$task" },
       ];
-
       const taskMatch: any = {};
-      const taskStartDateField = isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey";
-      const taskEndDateField = isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey";
+      const sortDateField = isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey";
       if (status === "Today") {
         const todayKey = currentTaskDateKey();
         taskMatch["task.startDateKey"] = { $lte: todayKey };
@@ -1065,91 +1038,56 @@ export class TaskService {
       if (filters.fromDate) {
         const fromDateKey = normalizeTaskDateFilter(String(filters.fromDate));
         if (!fromDateKey) return failure("fromDate must use YYYY-MM-DD format");
-        const existingEndRange = taskMatch[taskEndDateField] || {};
-        taskMatch[taskEndDateField] = {
-          ...existingEndRange,
-          $gte: existingEndRange.$gte && existingEndRange.$gte > fromDateKey ? existingEndRange.$gte : fromDateKey,
-        };
+        const existingEndRange = taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] || {};
+        taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] = { ...existingEndRange, $gte: existingEndRange.$gte && existingEndRange.$gte > fromDateKey ? existingEndRange.$gte : fromDateKey };
       }
       if (filters.toDate) {
         const toDateKey = normalizeTaskDateFilter(String(filters.toDate));
         if (!toDateKey) return failure("toDate must use YYYY-MM-DD format");
-        const existingStartRange = taskMatch[taskStartDateField] || {};
-        taskMatch[taskStartDateField] = {
-          ...existingStartRange,
-          $lte: existingStartRange.$lte && existingStartRange.$lte < toDateKey ? existingStartRange.$lte : toDateKey,
-        };
+        const existingStartRange = taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] || {};
+        taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] = { ...existingStartRange, $lte: existingStartRange.$lte && existingStartRange.$lte < toDateKey ? existingStartRange.$lte : toDateKey };
       }
       const search = String(filters.search || "").trim();
       if (search) {
         const safeRegex = new RegExp(escapeRegex(search), "i");
-        taskMatch.$or = [
-          { "task.title": safeRegex },
-          { "task.description": safeRegex },
-        ];
+        taskMatch.$or = [{ "task.title": safeRegex }, { "task.description": safeRegex }];
       }
-      if (filters.fromDate && filters.toDate && String(filters.fromDate) > String(filters.toDate)) {
-        return failure("fromDate cannot be after toDate");
-      }
-
+      if (filters.fromDate && filters.toDate && String(filters.fromDate) > String(filters.toDate)) return failure("fromDate cannot be after toDate");
       if (Object.keys(taskMatch).length) pipeline.push({ $match: taskMatch });
-      // Sort before the facet so MongoDB can use allowDiskUse for larger employee histories.
-      pipeline.push({ $sort: { [isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"]: -1, created_at: -1, _id: -1 } });
 
-      const pageStages: any[] = [
-        { $skip: (page - 1) * limit },
-        { $limit: limit },
-      ];
-      // Admin's selected-user screen needs the latest submission details. The
-      // regular Flutter task feed only needs latestSubmissionId, so it avoids
-      // this extra lookup and keeps the mobile response smaller.
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        const createdAt = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+        if (!decoded || typeof decoded.sortDate !== "string" || !createdAt || Number.isNaN(createdAt.getTime()) || !isValidId(String(decoded._id))) return failure("Invalid task cursor");
+        pipeline.push({ $match: { $or: [
+          { [sortDateField]: { $lt: decoded.sortDate } },
+          { [sortDateField]: decoded.sortDate, created_at: { $lt: createdAt } },
+          { [sortDateField]: decoded.sortDate, created_at: createdAt, _id: { $lt: objectId(String(decoded._id)) } },
+        ] } });
+      }
+      pipeline.push({ $sort: { [sortDateField]: -1, created_at: -1, _id: -1 } }, { $limit: limit + 1 });
       if (includeLatestSubmission) {
-        pageStages.push(
-          {
-            $lookup: {
-              from: "task_submissions",
-              localField: "latestSubmissionId",
-              foreignField: "_id",
-              as: "latestSubmission",
-            },
-          },
-          { $unwind: { path: "$latestSubmission", preserveNullAndEmptyArrays: true } }
+        pipeline.push(
+          { $lookup: { from: "task_submissions", localField: "latestSubmissionId", foreignField: "_id", as: "latestSubmission" } },
+          { $unwind: { path: "$latestSubmission", preserveNullAndEmptyArrays: true } },
         );
       }
-      pageStages.push({
-        $project: {
-          _id: 0,
-          assignment: {
-            _id: "$_id",
-            employeeId: "$employeeId",
-            assignmentType: "$assignmentType",
-            status: "$status",
-            latestSubmissionId: "$latestSubmissionId",
-            isActive: "$isActive",
-            reassignedAt: "$reassignedAt",
-            statusBeforeReassignment: "$statusBeforeReassignment",
-            assignedStartDate: "$assignedStartDate",
-            assignedEndDate: "$assignedEndDate",
-            assignedStartDateKey: "$assignedStartDateKey",
-            assignedEndDateKey: "$assignedEndDateKey",
-            created_at: "$created_at",
-          },
-          task: 1,
-          ...(includeLatestSubmission ? { latestSubmission: 1 } : {}),
+      pipeline.push({ $project: {
+        _id: 0,
+        assignment: {
+          _id: "$_id", employeeId: "$employeeId", assignmentType: "$assignmentType", status: "$status",
+          latestSubmissionId: "$latestSubmissionId", isActive: "$isActive", reassignedAt: "$reassignedAt",
+          statusBeforeReassignment: "$statusBeforeReassignment", assignedStartDate: "$assignedStartDate",
+          assignedEndDate: "$assignedEndDate", assignedStartDateKey: "$assignedStartDateKey",
+          assignedEndDateKey: "$assignedEndDateKey", created_at: "$created_at",
         },
-      });
-
-      pipeline.push({
-        $facet: {
-          tasks: pageStages,
-          total: [{ $count: "count" }],
-        },
-      });
-
-      const [result] = await TaskAssignmentModel.aggregate(pipeline).allowDiskUse(true);
-      const rows = result?.tasks || [];
-      const total = result?.total?.[0]?.count || 0;
-      const tasks = rows.map((row: any) => {
+        task: 1,
+        ...(includeLatestSubmission ? { latestSubmission: 1 } : {}),
+      } });
+      const rows = await TaskAssignmentModel.aggregate(pipeline).allowDiskUse(true);
+      const hasNextPage = rows.length > limit;
+      const selectedRows = hasNextPage ? rows.slice(0, limit) : rows;
+      const tasks = selectedRows.map((row: any) => {
         const isHistory = row.assignment.isActive === false && row.assignment.status === "Reassigned";
         const taskData = sanitizeTask(row.task);
         if (isHistory) {
@@ -1157,35 +1095,27 @@ export class TaskService {
           taskData.endDate = row.assignment.assignedEndDate || taskData.endDate;
           taskData.startDateKey = row.assignment.assignedStartDateKey || taskData.startDateKey;
           taskData.endDateKey = row.assignment.assignedEndDateKey || taskData.endDateKey;
-          // Reassigned users keep a minimal history card only. Do not expose
-          // the original task description or attachment links after transfer.
           delete taskData.description;
           taskData.documents = [];
         }
         return {
-          assignmentId: row.assignment._id,
-          employeeId: row.assignment.employeeId,
-          assignmentType: row.assignment.assignmentType,
-          status: row.assignment.status,
-          isActive: row.assignment.isActive === true,
-          isHistory,
+          assignmentId: row.assignment._id, employeeId: row.assignment.employeeId,
+          assignmentType: row.assignment.assignmentType, status: row.assignment.status,
+          isActive: row.assignment.isActive === true, isHistory,
           canSubmit: row.assignment.isActive === true && ["In Progress", "Rejected"].includes(row.assignment.status),
-          latestSubmissionId: row.assignment.latestSubmissionId || null,
-          reassignedAt: row.assignment.reassignedAt || null,
+          latestSubmissionId: row.assignment.latestSubmissionId || null, reassignedAt: row.assignment.reassignedAt || null,
           reassignmentMessage: isHistory ? TASK_TRANSFERRED_MESSAGE : null,
           statusBeforeReassignment: row.assignment.statusBeforeReassignment || null,
-          ...(includeLatestSubmission
-            ? { latestSubmission: row.latestSubmission?._id ? sanitizeSubmission(row.latestSubmission) : null }
-            : {}),
+          ...(includeLatestSubmission ? { latestSubmission: row.latestSubmission?._id ? sanitizeSubmission(row.latestSubmission) : null } : {}),
           assignedAt: row.assignment.created_at,
           ...taskData,
         };
       });
-
-      return success("Your tasks fetched successfully", {
-        tasks,
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
-      });
+      const lastRow: any = selectedRows[selectedRows.length - 1];
+      const lastTask = lastRow?.task;
+      const lastSortDate = isReassignedHistory ? lastRow?.assignment?.assignedStartDateKey : lastTask?.startDateKey;
+      const nextCursor = hasNextPage && lastRow ? encodeListCursor({ sortDate: lastSortDate, createdAt: new Date(lastRow.assignment.created_at).toISOString(), _id: String(lastRow.assignment._id) }) : null;
+      return success("Your tasks fetched successfully", { tasks, pagination: { limit, nextCursor, hasNextPage } });
     } catch (error: any) {
       return failure("Unable to fetch your tasks", [error.message]);
     }
@@ -1304,25 +1234,34 @@ export class TaskService {
     }
   }
 
-  async listAssignmentSubmissions(assignmentId: string, requesterId: string, isAdmin: boolean): Promise<any> {
+  async listAssignmentSubmissions(assignmentId: string, requesterId: string, isAdmin: boolean, cursor?: string): Promise<any> {
     try {
       if (!isValidId(assignmentId)) return failure("Invalid assignment ID");
       const assignment = await TaskAssignmentModel.findById(assignmentId).lean();
       if (!assignment) return failure("Task assignment not found");
       const canViewOwnHistory = assignment.isActive === true || (assignment.isActive === false && assignment.status === "Reassigned");
-      if (!isAdmin && (String(assignment.employeeId) !== requesterId || !canViewOwnHistory)) {
-        return failure("You are not allowed to view these submissions");
+      if (!isAdmin && (String(assignment.employeeId) !== requesterId || !canViewOwnHistory)) return failure("You are not allowed to view these submissions");
+      const limit = 10;
+      const query: any = { assignmentId: objectId(assignmentId) };
+      if (cursor) {
+        const decoded = decodeListCursor(cursor);
+        if (!decoded || !Number.isInteger(Number(decoded.version)) || !isValidId(String(decoded._id))) return failure("Invalid submission cursor");
+        query.$or = [
+          { version: { $gt: Number(decoded.version) } },
+          { version: Number(decoded.version), _id: { $gt: objectId(String(decoded._id)) } },
+        ];
       }
-
-      const submissions = await TaskSubmissionModel.find({ assignmentId: objectId(assignmentId) })
-        .sort({ version: 1 })
-        .lean();
+      const rows = await TaskSubmissionModel.find(query).sort({ version: 1, _id: 1 }).limit(limit + 1).lean();
+      const hasNextPage = rows.length > limit;
+      const submissions = hasNextPage ? rows.slice(0, limit) : rows;
       const reviewerIds = submissions.map((item: any) => item.reviewedBy).filter(Boolean);
       const users = await getUsersByIds(reviewerIds);
-      return success("Submission history fetched successfully", submissions.map((item: any) => ({
-        ...sanitizeSubmission(item),
-        reviewer: item.reviewedBy ? users.get(String(item.reviewedBy)) || null : null,
-      })));
+      const last: any = submissions[submissions.length - 1];
+      const nextCursor = hasNextPage && last ? encodeListCursor({ version: last.version, _id: String(last._id) }) : null;
+      return success("Submission history fetched successfully", {
+        submissions: submissions.map((item: any) => ({ ...sanitizeSubmission(item), reviewer: item.reviewedBy ? users.get(String(item.reviewedBy)) || null : null })),
+        pagination: { limit, nextCursor, hasNextPage },
+      });
     } catch (error: any) {
       return failure("Unable to fetch submission history", [error.message]);
     }
@@ -1406,23 +1345,29 @@ export class TaskService {
 
   async listTaskNotifications(employeeId: string, filters: any = {}): Promise<any> {
     try {
-      const page = Math.max(1, Math.floor(Number(filters.page) || 1));
-      const limit = Math.min(100, Math.max(1, Math.floor(Number(filters.limit) || 20)));
+      const limit = 10;
       const query: any = { recipientId: objectId(employeeId) };
       if (filters.unreadOnly === true || String(filters.unreadOnly).toLowerCase() === "true") query.isRead = false;
-      const [notifications, total, unreadCount] = await Promise.all([
-        TaskNotificationModel.find(query)
-          .sort({ created_at: -1, _id: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
-        TaskNotificationModel.countDocuments(query),
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        const createdAt = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+        if (!decoded || !createdAt || Number.isNaN(createdAt.getTime()) || !isValidId(String(decoded._id))) return failure("Invalid notification cursor");
+        query.$or = [
+          { created_at: { $lt: createdAt } },
+          { created_at: createdAt, _id: { $lt: objectId(String(decoded._id)) } },
+        ];
+      }
+      const [rows, unreadCount] = await Promise.all([
+        TaskNotificationModel.find(query).sort({ created_at: -1, _id: -1 }).limit(limit + 1).lean(),
         TaskNotificationModel.countDocuments({ recipientId: objectId(employeeId), isRead: false }),
       ]);
+      const hasNextPage = rows.length > limit;
+      const notifications = hasNextPage ? rows.slice(0, limit) : rows;
+      const last: any = notifications[notifications.length - 1];
+      const nextCursor = hasNextPage && last ? encodeListCursor({ createdAt: new Date(last.created_at).toISOString(), _id: String(last._id) }) : null;
       return success("Task notifications fetched successfully", {
-        notifications: notifications.map(sanitizeTaskNotification),
-        unreadCount,
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        notifications: notifications.map(sanitizeTaskNotification), unreadCount,
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to fetch task notifications", [error.message]);

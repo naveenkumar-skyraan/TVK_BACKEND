@@ -13,14 +13,14 @@ const getUploadedFiles = (req: any): Record<string, Express.Multer.File[]> => {
 export class PeopleIssueController {
   private peopleIssueService = new PeopleIssueService();
 
-  problemTypes: RequestHandler = async (_req, res) => {
-    const result = await this.peopleIssueService.problemTypes();
+  problemTypes: RequestHandler = async (req, res) => {
+    const result = await this.peopleIssueService.problemTypes(req.body?.cursor ? String(req.body.cursor) : undefined);
     return res.status(result.status ? 200 : 400).json(result);
   };
 
   adminCreateProblemType: RequestHandler = async (req, res) => {
     const result = await this.peopleIssueService.adminCreateProblemType(req.user!.id, req.body || {});
-    return res.status(result.status ? 201 : 400).json(result);
+    return res.status(result.status ? 200 : 400).json(result);
   };
 
   adminListProblemTypes: RequestHandler = async (req, res) => {
@@ -53,7 +53,7 @@ export class PeopleIssueController {
     try {
       const result = await this.peopleIssueService.create(req.user!.id, req.body || {}, files);
       if (!result.status) removePeopleIssueUploads(files);
-      return res.status(result.status ? 201 : 400).json(result);
+      return res.status(result.status ? 200 : 400).json(result);
     } catch (error: any) {
       removePeopleIssueUploads(files);
       return res.status(500).json({ status: 0, message: "Unable to submit People Issue", data: [error.message] });

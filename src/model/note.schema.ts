@@ -15,7 +15,7 @@ const noteSchema = new Schema<INote>(
   }
 );
 
-noteSchema.index({ employeeId: 1, dateKey: -1, created_at: -1 }, { name: "idx_notes_employee_date" });
+noteSchema.index({ employeeId: 1, dateKey: -1, created_at: -1, _id: -1 }, { name: "idx_notes_employee_date_cursor" });
 noteSchema.index({ employeeId: 1, updated_at: -1 }, { name: "idx_notes_employee_updated" });
 
 export const NoteModel =

@@ -24,9 +24,17 @@ import calendarRouter from "./router/calendar.Router.js";
 import peopleIssueRouter from "./router/peopleIssue.Router.js";
 import { initializePeopleIssuesDatabase } from "./db/peopleIssuesDatabase.js";
 import { startAttendanceAutoClockOutScheduler } from "./service/attendanceAutoClockOut.service.js";
+import { getApiBaseUrl } from "./helper/apiBaseUrl.js";
 dotenv.config()
 const app = express()
 const port = process.env.PORT
+
+// Swagger uses the same public base URL as API-generated media links.
+const swaggerDocument: any = swaggerFile;
+const swaggerBaseUrl = new URL(getApiBaseUrl());
+swaggerDocument.host = swaggerBaseUrl.host;
+swaggerDocument.basePath = swaggerBaseUrl.pathname.replace(/\/+$/, "") || "/";
+swaggerDocument.schemes = [swaggerBaseUrl.protocol.replace(":", "")];
 
 
 
@@ -34,7 +42,7 @@ app.use(express.json())
 app.use(express.urlencoded({extended:true}))
 app.use(cors())
 
-app.use("/swagger",swaggerui.serve,swaggerui.setup(swaggerFile))
+app.use("/swagger",swaggerui.serve,swaggerui.setup(swaggerDocument))
 app.use("/member",routerMembers)
 app.use("/ward",routerWard)
 app.use("/booth",routerBooth)

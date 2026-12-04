@@ -11,8 +11,7 @@ export class TaskController {
   getEmployeeOptions: RequestHandler = async (req, res) => {
     const result = await this.taskService.getEmployeeOptions(
       String(req.body?.search || ""),
-      Number(req.body?.page || 1),
-      Number(req.body?.limit || 20)
+      req.body?.cursor ? String(req.body.cursor) : undefined
     );
     return res.status(result.status ? 200 : 400).json(result);
   };
@@ -22,7 +21,7 @@ export class TaskController {
     try {
       const result = await this.taskService.createTask(req.body, req.user!.id, files);
       if (!result.status) removeUploadedFiles(files);
-      return res.status(result.status ? 201 : 400).json(result);
+      return res.status(result.status ? 200 : 400).json(result);
     } catch (error: any) {
       removeUploadedFiles(files);
       return res.status(500).json({ status: 0, message: "Unable to create task", data: [error.message] });
@@ -62,7 +61,7 @@ export class TaskController {
       req.body.employeeIds,
       req.user!.id
     );
-    return res.status(result.status ? 201 : 400).json(result);
+    return res.status(result.status ? 200 : 400).json(result);
   };
 
   reassignTask: RequestHandler = async (req, res) => {
@@ -98,7 +97,7 @@ export class TaskController {
       files
     );
     if (!result.status) removeUploadedFiles(files);
-    return res.status(result.status ? 201 : 400).json(result);
+    return res.status(result.status ? 200 : 400).json(result);
   };
 
   listAssignmentSubmissions: RequestHandler = async (req, res) => {
@@ -106,7 +105,8 @@ export class TaskController {
     const result = await this.taskService.listAssignmentSubmissions(
       req.params.assignmentId,
       req.user!.id,
-      isAdmin
+      isAdmin,
+      req.query.cursor ? String(req.query.cursor) : undefined
     );
     return res.status(result.status ? 200 : 403).json(result);
   };

@@ -1,11 +1,9 @@
 import "dotenv/config";
 import swaggerAutogen from "swagger-autogen";
 import { readFile, writeFile } from "node:fs/promises";
+import { getApiBaseUrl } from "../helper/apiBaseUrl.js";
 
-const apiBaseUrl = String(
-  process.env.BASE_API_URL || process.env.BASE_API || `http://localhost:${process.env.PORT || 5067}`,
-).trim();
-const apiUrl = new URL(apiBaseUrl);
+const apiUrl = new URL(getApiBaseUrl());
 
 const doc = {
   info: {
@@ -127,7 +125,7 @@ async function generateSwagger() {
         postCreationPaths.includes(path) &&
         Object.prototype.hasOwnProperty.call(methods, "post")
       ) {
-        delete methods.post.responses?.["200"];
+        delete methods.post.responses?.["201"];
       }
 
       if (path.startsWith("/people-issues/admin/")) {
@@ -285,9 +283,65 @@ async function generateSwagger() {
   setBodySchema(
     "/notes/list",
     "post",
-    { type: "object", properties: { dateKey: { type: "string", example: "2026-12-01" }, date: { type: "string", example: "2026-12-01" }, year: { type: "integer", example: 2026 }, month: { type: "integer", example: 12 }, search: { type: "string", example: "electricity" }, page: { type: "integer", example: 1 }, limit: { type: "integer", example: 20 } } },
-    "Filter by dateKey/date, or by year and month. search, page and limit are optional.",
+    { type: "object", properties: { dateKey: { type: "string", example: "2026-12-01" }, date: { type: "string", example: "2026-12-01" }, year: { type: "integer", example: 2026 }, month: { type: "integer", example: 12 }, search: { type: "string", example: "electricity" }, cursor: { type: "string", nullable: true, example: null } } },
+    "Filter by dateKey/date, or by year and month. Pass the returned nextCursor as cursor to load the next 10 notes.",
   );
+
+  setBodySchema(
+    "/task/admin/user-options",
+    "post",
+    { type: "object", properties: { search: { type: "string", example: "Karthi" }, cursor: { type: "string", nullable: true, example: null } } },
+    "Search employee name, mobile, designation or employeeCode. Send the returned nextCursor unchanged to load the next 10 employees.",
+  );
+  setBodySchema(
+    "/task/admin/users/tasks",
+    "post",
+    { type: "object", required: ["employeeId"], properties: { employeeId: { type: "string", example: "64f000000000000000000001" }, status: { type: "string", example: "All" }, search: { type: "string", example: "" }, fromDate: { type: "string", example: "2026-12-01" }, toDate: { type: "string", example: "2026-12-31" }, cursor: { type: "string", nullable: true, example: null } } },
+    "This selected-employee task feed uses cursor pagination. Send the returned nextCursor as cursor for the next batch.",
+  );
+  setBodySchema(
+    "/people-issues/member-search",
+    "post",
+    { type: "object", required: ["voterId"], properties: { voterId: { type: "string", example: "UYU123" }, cursor: { type: "string", nullable: true, example: null } } },
+    "Search active members by Voter ID. Use nextCursor to load the next 10 matches.",
+  );
+  setBodySchema(
+    "/people-issues/geography-options",
+    "post",
+    { type: "object", properties: { panjaythId: { type: "string", example: "64f000000000000000000010" }, villageId: { type: "string", example: "64f000000000000000000011" }, search: { type: "string", example: "Aala" }, cursor: { type: "string", nullable: true, example: null } } },
+    "Returns assigned Panchayat, Village or Ward options. Each level uses its own cursor; reset cursor to null when the parent selection or search changes.",
+  );
+  setBodySchema(
+    "/people-issues/list",
+    "post",
+    { type: "object", properties: { filter: { type: "string", example: "All" }, problemType: { type: "string", example: "Road" }, cursor: { type: "string", nullable: true, example: null } } },
+    "User-side People Issues feed. Pass nextCursor to load the next 10 issues.",
+  );
+  setBodySchema(
+    "/people-issues/problem-types",
+    "post",
+    { type: "object", properties: { cursor: { type: "string", nullable: true, example: null } } },
+    "Mobile dropdown list of active problem types only. Cursor pagination returns 10 options per request.",
+  );
+  setBodySchema(
+    "/people-issues/admin/employees",
+    "post",
+    { type: "object", properties: { search: { type: "string", example: "Arun" }, cursor: { type: "string", nullable: true, example: null } } },
+    "Admin employee directory. Cursor pagination returns 10 employees per request, including employees with zero People Issues.",
+  );
+  setBodySchema(
+    "/people-issues/admin/list",
+    "post",
+    { type: "object", required: ["employeeId"], properties: { employeeId: { type: "string", example: "64f000000000000000000001" }, filter: { type: "string", example: "All" }, problemType: { type: "string", example: "" }, search: { type: "string", example: "" }, fromDate: { type: "string", example: "2026-12-01" }, toDate: { type: "string", example: "2026-12-31" }, cursor: { type: "string", nullable: true, example: null } } },
+    "Admin issue list for the selected employee. Cursor pagination returns 10 issues per request.",
+  );
+  setBodySchema(
+    "/people-issues/admin/problem-types/list",
+    "post",
+    { type: "object", properties: { search: { type: "string", example: "Drainage" }, includeInactive: { type: "boolean", example: true }, page: { type: "integer", example: 1 }, limit: { type: "integer", example: 10 } } },
+    "Admin dashboard management table. This endpoint intentionally uses numbered page pagination and is separate from the mobile cursor-based dropdown list.",
+  );
+
   setBodySchema(
     "/notes/detail",
     "post",
@@ -305,23 +359,37 @@ async function generateSwagger() {
     { type: "object", required: ["noteId"], properties: { noteId: { type: "string", example: "64f000000000000000000001" } } },
   );
 
+  const peopleIssueCursorExamples: Record<string, { key: string; message: string; description: string }> = {
+    "/people-issues/member-search": { key: "members", message: "Matching members fetched successfully", description: "Cursor-paginated matching members within the authenticated user's assigned Panchayaths." },
+    "/people-issues/geography-options": { key: "options", message: "Village options fetched successfully", description: "Cursor-paginated Panchayat, Village or Ward dropdown options. Reset cursor when the parent selection or search changes." },
+  };
+  for (const [path, specification] of Object.entries(peopleIssueCursorExamples)) {
+    const operation = generated.paths?.[path]?.post;
+    if (!operation) continue;
+    operation.responses ||= {};
+    operation.responses["200"] = {
+      description: specification.description,
+      schema: { type: "object", example: { status: 1, message: specification.message, data: [{ [specification.key]: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    };
+  }
+
   // Successful response examples for every newer Task API operation. Older
   // unrelated Member/Admin APIs are deliberately left untouched.
   const taskResponseExamples: Record<string, { method: string; code: number; description: string; example?: any; produces?: string[] }> = {
-    "POST /task/admin/user-options": { method: "post", code: 200, description: "Employee options include employeeCode for display beneath the employee name.", example: { status: 1, message: "Employees fetched successfully", data: [{ employees: [{ _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", mobile: "9876543210", role: "User", userRole: "Volunteer", image: null }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } },
+    "POST /task/admin/user-options": { method: "post", code: 200, description: "Employee options include employeeCode for display beneath the employee name.", example: { status: 1, message: "Employees fetched successfully", data: [{ employees: [{ _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", mobile: "9876543210", role: "User", userRole: "Volunteer", image: null }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/users/profile": { method: "post", code: 200, description: "Employee profile, geographical assignments and task summary.", example: { status: 1, message: "Employee profile fetched successfully", data: [{ employee: { _id: "64f000000000000000000001", employeeCode: "TVK001", name: "Arun Kumar", designation: "Volunteer", mobile: "9876543210", panjayths: [], constituencies: [], districts: [] }, taskSummary: { employeeCount: 2, completedCount: 1, revisionRequestedCount: 0, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }, profileDataAvailability: { emailAvailable: true, employeeCodeAvailable: true, districtAvailable: true } }] } },
-    "POST /task/admin/users/tasks": { method: "post", code: 200, description: "Selected employee task history with pagination and employee details.", example: { status: 1, message: "Employee tasks fetched successfully", data: [{ tasks: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 }, status: "All", employee: { _id: "64f000000000000000000001", employeeCode: "TVK001", name: "Arun Kumar", designation: "Volunteer", mobile: "9876543210", image: null } }] } },
-    "POST /task/admin/tasks": { method: "post", code: 201, description: "Task created with its primary and additional employee assignments.", example: { status: 1, message: "Task created and assigned successfully", data: [{ task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.jpg", mimeType: "image/jpeg", size: 245000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "Upcoming", isActive: true }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Upcoming", isActive: true }] }] } },
+    "POST /task/admin/users/tasks": { method: "post", code: 200, description: "Selected employee task history with pagination and employee details.", example: { status: 1, message: "Employee tasks fetched successfully", data: [{ tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false }, status: "All", employee: { _id: "64f000000000000000000001", employeeCode: "TVK001", name: "Arun Kumar", designation: "Volunteer", mobile: "9876543210", image: null } }] } },
+    "POST /task/admin/tasks": { method: "post", code: 200, description: "Task created with its primary and additional employee assignments.", example: { status: 1, message: "Task created and assigned successfully", data: [{ task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.jpg", mimeType: "image/jpeg", size: 245000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "Upcoming", isActive: true }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Upcoming", isActive: true }] }] } },
     "GET /task/admin/tasks": { method: "get", code: 200, description: "Task list with active employee counts, per-status counts and pagination.", example: { status: 1, message: "Tasks fetched successfully", data: [{ tasks: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }] } },
     "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Task, assignment roster and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [], assignments: [], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
     "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updated task data and its stored original documents.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", documents: [] }] } },
     "PUT /task/admin/assignments/{assignmentId}/reassign": { method: "put", code: 200, description: "The latest submitted work is returned to the same employee for revision.", example: { status: 1, message: "Task sent back to the same employee for revision", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Revision Requested", revisionReason: "Please attach a clearer photograph." } }] } },
-    "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "All submission versions for the selected assignment, oldest first.", example: { status: 1, message: "Submission history fetched successfully", data: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 1, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }] } },
+    "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission versions for the selected assignment, oldest first.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 1, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission is approved or rejected; rejection requires a reason.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved", rejectionReason: "" } }] } },
-    "GET /task/user/tasks": { method: "get", code: 200, description: "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ tasks: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }] } },
+    "GET /task/user/tasks": { method: "get", code: 200, description: "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/user/tasks/{assignmentId}": { method: "get", code: 200, description: "Task assignment details. Reassigned records return a history summary without original task description or documents.", example: { status: 1, message: "Task details fetched successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [] }, canSubmit: true, isHistory: false, reassignmentMessage: null, latestSubmission: null }] } },
-    "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Submission history for the authenticated user's own assignment.", example: { status: 1, message: "Submission history fetched successfully", data: [] } },
-    "GET /task/user/notifications": { method: "get", code: 200, description: "Paginated task notifications and unread count.", example: { status: 1, message: "Task notifications fetched successfully", data: [{ notifications: [{ _id: "64f000000000000000000050", taskId: "64f000000000000000000010", assignmentId: "64f000000000000000000020", type: "TASK_TRANSFERRED", title: "Task transferred", message: "The task is transferred; you cannot continue or submit this task anymore.", isRead: false, readAt: null }], unreadCount: 1, pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } },
+    "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission history for the authenticated user's own assignment.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    "GET /task/user/notifications": { method: "get", code: 200, description: "Paginated task notifications and unread count.", example: { status: 1, message: "Task notifications fetched successfully", data: [{ notifications: [{ _id: "64f000000000000000000050", taskId: "64f000000000000000000010", assignmentId: "64f000000000000000000020", type: "TASK_TRANSFERRED", title: "Task transferred", message: "The task is transferred; you cannot continue or submit this task anymore.", isRead: false, readAt: null }], unreadCount: 1, pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "PUT /task/user/notifications/{notificationId}/read": { method: "put", code: 200, description: "Notification marked as read.", example: { status: 1, message: "Task notification marked as read", data: [{ _id: "64f000000000000000000050", isRead: true, readAt: "2026-12-04T09:00:00.000Z" }] } },
   };
 
@@ -333,11 +401,10 @@ async function generateSwagger() {
     if (!operation) continue;
     operation.responses ||= {};
     const code = String(specification.code);
-    if (!operation.responses[code]) {
-      operation.responses[code] = { description: specification.description };
-      if (specification.example !== undefined) {
-        operation.responses[code].schema = { type: "object", example: specification.example };
-      }
+    operation.responses[code] ||= {};
+    operation.responses[code].description = specification.description;
+    if (specification.example !== undefined) {
+      operation.responses[code].schema = { type: "object", example: specification.example };
     }
   }
 
@@ -349,6 +416,23 @@ async function generateSwagger() {
       schema: { type: "object", example: { status: 1, message: "Attendance day details fetched successfully", data: [{ dateKey: "2026-12-01", timezone: "Asia/Kolkata", currentStatus: "CLOCKED_OUT", attendanceStatus: "PRESENT", dayType: "WORKING_DAY", hasAttendance: true, isHoliday: false, shiftStartTime: "09:00", shiftEndTime: "18:00", scheduledAutoClockOutAt: 1796128200000, sessions: [{ clockInAt: 1796115600000, clockOutAt: 1796148000000, autoClockedOut: false }], sessionCount: 1, workingMilliseconds: 28800000, breakMilliseconds: 0 }] } },
     };
   }
+
+  const ensureQueryParameter = (path: string, method: string, name: string, description: string) => {
+    const operation = generated.paths?.[path]?.[method];
+    if (!operation) return;
+    operation.parameters ||= [];
+    let parameter = operation.parameters.find((item: any) => item?.in === "query" && item?.name === name);
+    if (!parameter) {
+      parameter = { name, in: "query", required: false, type: "string" };
+      operation.parameters.push(parameter);
+    }
+    parameter.description = description;
+    parameter.example = "";
+  };
+  ensureQueryParameter("/task/user/tasks", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
+  ensureQueryParameter("/task/user/notifications", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
+  ensureQueryParameter("/task/user/tasks/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
+  ensureQueryParameter("/task/admin/assignments/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
 
   // Media/document preview endpoints stream the binary body; they do not return JSON.
   const binaryResponses = [
@@ -365,22 +449,33 @@ async function generateSwagger() {
     operation.responses["200"].description = specification.description;
   }
 
-  // Keep the established Swagger section order. The new People Issues
-  // dropdown endpoint belongs with the existing People Issues user APIs,
-  // immediately before People Issues Admin; it must never jump above Member.
+  // Keep the established Swagger section order. Member and all existing
+  // modules remain untouched. People Issues user endpoints are second-last;
+  // every People Issues Admin endpoint, including problem-type CRUD, is last.
   const generatedPaths = generated.paths || {};
-  const problemTypesPath = "/people-issues/problem-types";
-  if (Object.prototype.hasOwnProperty.call(generatedPaths, problemTypesPath)) {
-    const pathEntries = Object.entries(generatedPaths).filter(
-      ([path]) => path !== problemTypesPath,
-    );
-    const adminIndex = pathEntries.findIndex(([path]) =>
-      path.startsWith("/people-issues/admin/"),
-    );
-    const insertAt = adminIndex >= 0 ? adminIndex : pathEntries.length;
-    pathEntries.splice(insertAt, 0, [problemTypesPath, generatedPaths[problemTypesPath]]);
-    generated.paths = Object.fromEntries(pathEntries);
-  }
+  const pathEntries = Object.entries(generatedPaths);
+  const peopleUserEntries = pathEntries.filter(([path]) =>
+    path.startsWith("/people-issues/") && !path.startsWith("/people-issues/admin/"),
+  );
+  const adminOrder = [
+    "/people-issues/admin/employees",
+    "/people-issues/admin/list",
+    "/people-issues/admin/detail",
+    "/people-issues/admin/media/{mediaId}",
+    "/people-issues/admin/problem-types/create",
+    "/people-issues/admin/problem-types/list",
+    "/people-issues/admin/problem-types/update",
+    "/people-issues/admin/problem-types/delete",
+  ];
+  const peopleAdminEntries = pathEntries
+    .filter(([path]) => path.startsWith("/people-issues/admin/"))
+    .sort(([a], [b]) => {
+      const aRank = adminOrder.indexOf(a);
+      const bRank = adminOrder.indexOf(b);
+      return (aRank < 0 ? Number.MAX_SAFE_INTEGER : aRank) - (bRank < 0 ? Number.MAX_SAFE_INTEGER : bRank);
+    });
+  const nonPeopleEntries = pathEntries.filter(([path]) => !path.startsWith("/people-issues/"));
+  generated.paths = Object.fromEntries([...nonPeopleEntries, ...peopleUserEntries, ...peopleAdminEntries]);
 
   await writeFile(
     outputFile,

@@ -93,7 +93,7 @@ Call `POST /people-issues/problem-types` with the authenticated user's Bearer JW
 
 ## Media URLs
 
-Every returned `mediaUrl` is an absolute URL built from `BASE_API_URL` or the existing `BASE_API` alias, plus the People Issues media route. Configure either variable to the public API base, including any reverse-proxy prefix (for example, `https://tvk.skyraantech.com/backend`). The mobile app can use `mediaUrl` directly to load or stream the attachment. User media routes require the user's Bearer JWT; admin media routes require an admin Bearer JWT.
+Every returned `mediaUrl` is an absolute URL built from `BASE_API_URL`, plus the People Issues media route. Configure `BASE_API_URL` to the public API base, including any reverse-proxy prefix (for example, `https://tvk.skyraantech.com/backend`). The mobile app can use `mediaUrl` directly to load or stream the attachment. User media routes require the user's Bearer JWT; admin media routes require an admin Bearer JWT.
 
 
 ## Swagger ordering
@@ -120,3 +120,17 @@ All routes use `POST` and require a Bearer JWT. User dropdown listing requires a
 The delete endpoint is a soft delete: it sets `isActive` to `false`; it does not physically remove the record. Historical People Issues keep their original `problemType`. A deactivated type is hidden from the mobile dropdown and rejected by the People Issue create API. Use the update endpoint with `isActive: true` to reactivate it. The update endpoint accepts any subset of `name`, `sortOrder` and `isActive`, together with `problemTypeId`.
 
 The create API accepts only an existing active problem type. The server resolves the submitted value against the active master list and stores the canonical name. Duplicate names are prevented case-insensitively. `sortOrder` is a non-negative integer; lower values appear first in the mobile dropdown.
+
+
+## Problem type list separation and pagination
+
+- Mobile dropdown: `POST /people-issues/problem-types` accepts `{ "cursor": null }` on the first request and returns only active types in batches of 10 with `pagination.nextCursor` and `pagination.hasNextPage`. Send the returned `nextCursor` as `cursor` to load the next batch.
+- Admin dashboard: `POST /people-issues/admin/problem-types/list` is a separate management list. It supports search, active/inactive filtering, and numbered page pagination (`page`, `limit`, `total`, `totalPages`) for the admin dashboard table.
+- Admin create/update/deactivate routes remain under `/people-issues/admin/problem-types/...` and appear in the People Issues Admin Swagger group after the existing employee/issues/detail/media endpoints.
+
+## People Issues scroll pagination
+
+User issue list, member search, and geography option endpoints use cursor pagination. Admin employee directory and selected-employee issue list also use cursor pagination. Scroll lists return `pagination: { limit, nextCursor, hasNextPage }`; send `nextCursor` unchanged as `cursor` on the next request. The first request omits `cursor` or sends `null`.
+
+
+Pagination scope note: cursor pagination applies to the People Issues-specific member search, People Issues geography options, user issue list, mobile problem-type dropdown, admin employee directory and admin selected-employee issue list. Existing standalone District, Constituency, Panchayat, Village, Ward and Booth APIs retain their previous pagination contracts.

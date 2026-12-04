@@ -20,12 +20,12 @@ const taskNotificationSchema = new Schema(
 );
 
 taskNotificationSchema.index(
-  { recipientId: 1, created_at: -1 },
-  { name: "idx_task_notifications_recipient_created" }
+  { recipientId: 1, created_at: -1, _id: -1 },
+  { name: "idx_task_notifications_recipient_created_cursor" }
 );
 taskNotificationSchema.index(
-  { recipientId: 1, isRead: 1, created_at: -1 },
-  { name: "idx_task_notifications_recipient_read_created" }
+  { recipientId: 1, isRead: 1, created_at: -1, _id: -1 },
+  { name: "idx_task_notifications_recipient_read_created_cursor" }
 );
 
 export const TaskNotificationModel =

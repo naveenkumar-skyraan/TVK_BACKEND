@@ -32,8 +32,8 @@ peopleIssueProblemTypeSchema.index(
   { unique: true, name: "uq_people_issue_problem_type_name" }
 );
 peopleIssueProblemTypeSchema.index(
-  { isActive: 1, sortOrder: 1, name: 1 },
-  { name: "idx_people_issue_problem_type_listing" }
+  { isActive: 1, sortOrder: 1, name: 1, _id: 1 },
+  { name: "idx_people_issue_problem_type_listing_cursor" }
 );
 
 export const PeopleIssueProblemTypeModel =

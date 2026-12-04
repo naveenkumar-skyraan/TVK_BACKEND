@@ -28,7 +28,7 @@ taskRouter.post(
   /* #swagger.tags = ['Task Admin'] */
   /* #swagger.summary = 'Search users available for task assignment' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { search: 'Karthi', page: 1, limit: 20 } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { search: 'Karthi', cursor: null } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.getEmployeeOptions
@@ -48,9 +48,9 @@ taskRouter.post(
 taskRouter.post(
   "/admin/users/tasks",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'List tasks assigned to one user for admin viewing' */
+  /* #swagger.summary = 'List tasks assigned to one user for admin viewing with cursor pagination' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', status: 'All', search: '', fromDate: '2026-12-01', toDate: '2026-12-31', page: 1, limit: 20 } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', status: 'All', search: '', fromDate: '2026-12-01', toDate: '2026-12-31', cursor: null } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.listAdminEmployeeTasks
@@ -143,7 +143,7 @@ taskRouter.post(
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeIds: ['64f000000000000000000002', '64f000000000000000000003'] } } */
-  /* #swagger.responses[201] = { description: 'Employees assigned successfully.', schema: { type: 'object', example: { status: 1, message: 'Employees assigned successfully', data: [{ _id: '64f000000000000000000011', taskId: '64f000000000000000000020', employeeId: '64f000000000000000000002', assignmentType: 'Additional', status: 'In Progress', isActive: true }] } } } */
+  /* #swagger.responses[200] = { description: 'Employees assigned successfully.', schema: { type: 'object', example: { status: 1, message: 'Employees assigned successfully', data: [{ _id: '64f000000000000000000011', taskId: '64f000000000000000000020', employeeId: '64f000000000000000000002', assignmentType: 'Additional', status: 'In Progress', isActive: true }] } } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.addAssignments
@@ -164,7 +164,8 @@ taskRouter.put(
 taskRouter.get(
   "/admin/assignments/:assignmentId/submissions",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Get all submission versions for an assignment' */
+  /* #swagger.summary = 'Get submission versions for an assignment using cursor pagination' */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
   authClass.authMiddelware,
@@ -189,10 +190,9 @@ taskRouter.post(
 taskRouter.get(
   "/user/tasks",
   /* #swagger.tags = ['Task User'] */
-  /* #swagger.summary = 'List tasks assigned to the authenticated user' */
+  /* #swagger.summary = 'List tasks assigned to the authenticated user with cursor pagination' */
   /* #swagger.parameters['status'] = { in: 'query', required: false, type: 'string', default: 'All', enum: ['All', 'Today', 'Upcoming', 'In Progress', 'Submitted', 'Completed', 'Rejected', 'Re-assign', 'History'] } */
-  /* #swagger.parameters['page'] = { in: 'query', required: false, type: 'integer', default: 1 } */
-  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', default: 20 } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
   /* #swagger.parameters['search'] = { in: 'query', required: false, type: 'string', default: 'road' } */
   /* #swagger.parameters['fromDate'] = { in: 'query', required: false, type: 'string', default: '2026-12-01' } */
   /* #swagger.parameters['toDate'] = { in: 'query', required: false, type: 'string', default: '2026-12-31' } */
@@ -222,7 +222,7 @@ taskRouter.post(
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
   /* #swagger.parameters['completionDescription'] = { in: 'formData', type: 'string', required: true, default: 'The road inspection and repair work has been completed.' } */
   /* #swagger.parameters['documents'] = { in: 'formData', type: 'file', required: false } */
-  /* #swagger.responses[201] = { description: 'Task submitted successfully.', schema: { type: 'object', example: { status: 1, message: 'Task submitted successfully', data: [{ _id: '64f000000000000000000030', taskId: '64f000000000000000000020', assignmentId: '64f000000000000000000010', version: 1, completionDescription: 'The road inspection and repair work has been completed.', documents: [], status: 'Submitted', submittedAt: '2026-12-02T10:00:00.000Z' }] } } } */
+  /* #swagger.responses[200] = { description: 'Task submitted successfully.', schema: { type: 'object', example: { status: 1, message: 'Task submitted successfully', data: [{ _id: '64f000000000000000000030', taskId: '64f000000000000000000020', assignmentId: '64f000000000000000000010', version: 1, completionDescription: 'The road inspection and repair work has been completed.', documents: [], status: 'Submitted', submittedAt: '2026-12-02T10:00:00.000Z' }] } } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   uploadTaskDocuments,
@@ -232,7 +232,8 @@ taskRouter.post(
 taskRouter.get(
   "/user/tasks/:assignmentId/submissions",
   /* #swagger.tags = ['Task User'] */
-  /* #swagger.summary = 'Get submission history for the authenticated user task' */
+  /* #swagger.summary = 'Get submission history for the authenticated user task using cursor pagination' */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
   authClass.authMiddelware,
@@ -243,10 +244,9 @@ taskRouter.get(
 taskRouter.get(
   "/user/notifications",
   /* #swagger.tags = ['Task User'] */
-  /* #swagger.summary = 'List task notifications for the authenticated employee' */
+  /* #swagger.summary = 'List task notifications for the authenticated employee with cursor pagination' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['page'] = { in: 'query', required: false, type: 'integer', default: 1 } */
-  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', default: 20 } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
   /* #swagger.parameters['unreadOnly'] = { in: 'query', required: false, type: 'boolean', default: false } */
   authClass.authMiddelware,
   requireTaskEmployee,

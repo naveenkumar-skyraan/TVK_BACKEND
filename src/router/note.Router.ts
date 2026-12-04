@@ -20,7 +20,7 @@ noteRouter.post(
   "/create",
   /* #swagger.tags = ['Notes'] */
   /* #swagger.summary = 'Create a personal note for the authenticated employee' */
-  /* #swagger.responses[201] = { description: 'Created note object.', schema: { type: 'object', example: { status: 1, message: 'Note created successfully', data: [{ _id: '64f000000000000000000001', dateKey: '2026-12-01', title: 'Electricity Problem', description: 'Road damaged near school causing problems for students.' }] } } } */
+  /* #swagger.responses[200] = { description: 'Created note object.', schema: { type: 'object', example: { status: 1, message: 'Note created successfully', data: [{ _id: '64f000000000000000000001', dateKey: '2026-12-01', title: 'Electricity Problem', description: 'Road damaged near school causing problems for students.' }] } } } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { dateKey: '2026-12-01', title: 'Electricity Problem', description: 'Road damaged near school causing problems for students.' } } */
   authClass.authMiddelware,
@@ -31,10 +31,10 @@ noteRouter.post(
 noteRouter.post(
   "/list",
   /* #swagger.tags = ['Notes'] */
-  /* #swagger.summary = 'List the authenticated employee personal notes' */
-  /* #swagger.responses[200] = { description: 'Paginated notes owned by the authenticated employee.', schema: { type: 'object', example: { status: 1, message: 'Notes fetched successfully', data: [{ notes: [{ _id: '64f000000000000000000001', dateKey: '2026-12-01', title: 'Electricity Problem', description: 'Road damaged near school.' }], pagination: { page: 1, limit: 20, total: 1, totalPages: 1 } }] } } } */
+  /* #swagger.summary = 'List the authenticated employee personal notes using cursor pagination' */
+  /* #swagger.responses[200] = { description: 'Paginated notes owned by the authenticated employee.', schema: { type: 'object', example: { status: 1, message: 'Notes fetched successfully', data: [{ notes: [{ _id: '64f000000000000000000001', dateKey: '2026-12-01', title: 'Electricity Problem', description: 'Road damaged near school.' }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } } } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { year: 2026, month: 12, search: 'electricity', page: 1, limit: 20 } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { year: 2026, month: 12, search: 'electricity', cursor: null } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   controller.list

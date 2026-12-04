@@ -5,11 +5,6 @@
     "version": "1.0.0",
     "description": ""
   },
-  "host": "localhost:5067",
-  "basePath": "/",
-  "schemes": [
-    "http"
-  ],
   "securityDefinitions": {
     "BearerAuth": {
       "type": "apiKey",
@@ -2051,16 +2046,14 @@
                   "type": "string",
                   "example": "Karthi"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Search employee name, mobile, designation or employeeCode. Send nextCursor unchanged to load the next 10 employees."
           }
         ],
         "responses": {
@@ -2074,7 +2067,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Employee options include employeeCode for display beneath the employee name.",
+            "description": "Employee options include employeeCode for display beneath the employee name. Cursor pagination returns 10 employees per request.",
             "schema": {
               "type": "object",
               "example": {
@@ -2094,10 +2087,9 @@
                       }
                     ],
                     "pagination": {
-                      "page": 1,
-                      "limit": 20,
-                      "total": 1,
-                      "totalPages": 1
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
                 ]
@@ -2206,6 +2198,9 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "employeeId"
+              ],
               "properties": {
                 "employeeId": {
                   "type": "string",
@@ -2227,16 +2222,14 @@
                   "type": "string",
                   "example": "2026-12-31"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Selected employee task list uses cursor pagination. Send nextCursor unchanged to load the next 10 tasks."
           }
         ],
         "responses": {
@@ -2250,7 +2243,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Selected employee task history with pagination and employee details.",
+            "description": "Selected employee task list with cursor pagination and employee details.",
             "schema": {
               "type": "object",
               "example": {
@@ -2260,10 +2253,9 @@
                   {
                     "tasks": [],
                     "pagination": {
-                      "page": 1,
-                      "limit": 20,
-                      "total": 0,
-                      "totalPages": 0
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     },
                     "status": "All",
                     "employee": {
@@ -2365,7 +2357,7 @@
           "503": {
             "description": "Service Unavailable"
           },
-          "201": {
+          "200": {
             "description": "Task created with its primary and additional employee assignments.",
             "schema": {
               "type": "object",
@@ -2865,7 +2857,16 @@
           }
         ],
         "responses": {
-          "201": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
+          "200": {
             "description": "Employees assigned successfully.",
             "schema": {
               "type": "object",
@@ -2924,15 +2925,6 @@
                 "name": "main"
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3026,6 +3018,14 @@
             "required": true,
             "type": "string",
             "example": "64f000000000000000000020"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "",
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
@@ -3039,7 +3039,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "All submission versions for the selected assignment, oldest first.",
+            "description": "Cursor-paginated submission history. Send nextCursor unchanged to load the next batch.",
             "schema": {
               "type": "object",
               "example": {
@@ -3047,14 +3047,12 @@
                 "message": "Submission history fetched successfully",
                 "data": [
                   {
-                    "_id": "64f000000000000000000030",
-                    "assignmentId": "64f000000000000000000020",
-                    "version": 1,
-                    "completionDescription": "Work completed.",
-                    "documents": [],
-                    "status": "Approved",
-                    "reviewedBy": "64f000000000000000000002",
-                    "reviewedAt": "2026-12-04T09:00:00.000Z"
+                    "submissions": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
                   }
                 ]
               }
@@ -3183,20 +3181,6 @@
             "description": "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, Re-assign, History."
           },
           {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "example": 1
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "example": 20
-          },
-          {
             "name": "search",
             "in": "query",
             "required": false,
@@ -3216,6 +3200,14 @@
             "required": false,
             "type": "string",
             "example": "2026-12-31"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "",
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
@@ -3229,7 +3221,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
               "example": {
@@ -3239,10 +3231,9 @@
                   {
                     "tasks": [],
                     "pagination": {
-                      "page": 1,
-                      "limit": 20,
-                      "total": 0,
-                      "totalPages": 0
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
                 ]
@@ -3356,7 +3347,19 @@
           }
         ],
         "responses": {
-          "201": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
+          "200": {
             "description": "Task submitted successfully.",
             "schema": {
               "type": "object",
@@ -3424,18 +3427,6 @@
                 "name": "main"
               }
             }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3456,6 +3447,14 @@
             "required": true,
             "type": "string",
             "example": "64f000000000000000000020"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "",
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
@@ -3469,13 +3468,22 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Submission history for the authenticated user's own assignment.",
+            "description": "Cursor-paginated submission history. Send nextCursor unchanged to load the next batch.",
             "schema": {
               "type": "object",
               "example": {
                 "status": 1,
                 "message": "Submission history fetched successfully",
-                "data": []
+                "data": [
+                  {
+                    "submissions": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
+                  }
+                ]
               }
             }
           }
@@ -3495,25 +3503,19 @@
         "summary": "List task notifications for the authenticated employee",
         "parameters": [
           {
-            "name": "page",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "example": 1
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "example": 20
-          },
-          {
             "name": "unreadOnly",
             "in": "query",
             "required": false,
             "type": "boolean",
             "example": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "",
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
@@ -3527,7 +3529,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Paginated task notifications and unread count.",
+            "description": "Cursor-paginated task notifications and unread count.",
             "schema": {
               "type": "object",
               "example": {
@@ -3549,10 +3551,9 @@
                     ],
                     "unreadCount": 1,
                     "pagination": {
-                      "page": 1,
-                      "limit": 20,
-                      "total": 1,
-                      "totalPages": 1
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
                 ]
@@ -4128,7 +4129,16 @@
           }
         ],
         "responses": {
-          "201": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
+          "200": {
             "description": "Created note object.",
             "schema": {
               "type": "object",
@@ -4179,15 +4189,6 @@
                 "name": "main"
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4231,98 +4232,34 @@
                   "type": "string",
                   "example": "electricity"
                 },
-                "page": {
-                  "type": "integer",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "integer",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
             },
-            "description": "Filter by dateKey/date, or by year and month. search, page and limit are optional."
+            "description": "Filter by date or month. Cursor pagination returns 10 notes per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated notes owned by the authenticated employee.",
+            "description": "Cursor-paginated notes owned by the authenticated employee.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Notes fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "notes": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000001"
-                                },
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-01"
-                                },
-                                "title": {
-                                  "type": "string",
-                                  "example": "Electricity Problem"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "example": "Road damaged near school."
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 20
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "Notes fetched successfully",
+                "data": [
+                  {
+                    "notes": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           },
@@ -4795,134 +4732,42 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "voterId"
+              ],
               "properties": {
                 "voterId": {
                   "type": "string",
                   "example": "UYU123"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 10
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Search active members by Voter ID; cursor pagination returns 10 matches per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Matching members with limited profile and geographical information.",
+            "description": "Cursor-paginated matching members with limited profile and geography details.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Matching members fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "members": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000001"
-                                },
-                                "voterId": {
-                                  "type": "string",
-                                  "example": "UYU1234567"
-                                },
-                                "fullName": {
-                                  "type": "string",
-                                  "example": "Aradhana"
-                                },
-                                "fatherName": {
-                                  "type": "string",
-                                  "example": "Rathinam"
-                                },
-                                "age": {
-                                  "type": "number",
-                                  "example": 28
-                                },
-                                "gender": {
-                                  "type": "string",
-                                  "example": "Female"
-                                },
-                                "profilepic": {
-                                  "type": "string",
-                                  "example": "member.jpg"
-                                },
-                                "district": {
-                                  "type": "string",
-                                  "example": "Thiruvannamalai"
-                                },
-                                "constituency": {
-                                  "type": "string",
-                                  "example": "Cheyyar"
-                                },
-                                "panjayth": {
-                                  "type": "string",
-                                  "example": "Cheyyar"
-                                },
-                                "village": {
-                                  "type": "string",
-                                  "example": "Alappudhur"
-                                },
-                                "ward": {
-                                  "type": "string",
-                                  "example": "Ward 1"
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "Matching members fetched successfully",
+                "data": [
+                  {
+                    "members": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           },
@@ -4975,93 +4820,35 @@
                   "type": "string",
                   "example": "Aala"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Assigned Panchayat, Village and Ward options use cursor pagination independently. Reset cursor when parent selection or search changes."
           }
         ],
         "responses": {
           "200": {
-            "description": "Returns Panchayats when no IDs are supplied, Villages when panjaythId is supplied, and Wards when both panjaythId and villageId are supplied.",
+            "description": "Cursor-paginated assigned Panchayat, Village or Ward dropdown options.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Village options fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "level": {
-                            "type": "string",
-                            "example": "Village"
-                          },
-                          "options": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000011"
-                                },
-                                "name": {
-                                  "type": "string",
-                                  "example": "Alappudhur"
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 20
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "Village options fetched successfully",
+                "data": [
+                  {
+                    "level": "Village",
+                    "options": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           },
@@ -5195,7 +4982,22 @@
           }
         ],
         "responses": {
-          "201": {
+          "400": {
+            "description": "Invalid issue fields, target references or attachment restrictions."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          },
+          "200": {
             "description": "People Issue created successfully.",
             "schema": {
               "type": "object",
@@ -5300,21 +5102,6 @@
                 "name": "main"
               }
             }
-          },
-          "400": {
-            "description": "Invalid issue fields, target references or attachment restrictions."
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "An active user account is required."
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "People Issues service is temporarily unavailable."
           }
         },
         "security": [
@@ -5344,128 +5131,36 @@
                 },
                 "problemType": {
                   "type": "string",
-                  "example": ""
+                  "example": "Road"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "User-side People Issues feed uses cursor pagination, 10 issues per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated issue cards belonging to the authenticated user.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issues fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "issues": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000020"
-                                },
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-02"
-                                },
-                                "problemType": {
-                                  "type": "string",
-                                  "example": "Road"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "example": "Road damaged near the school, causing problems..."
-                                },
-                                "problemFor": {
-                                  "type": "string",
-                                  "example": "Ward"
-                                },
-                                "targetName": {
-                                  "type": "string",
-                                  "example": "Ward 1"
-                                },
-                                "imageThumbnail": {
-                                  "type": "string",
-                                  "example": "https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID"
-                                },
-                                "mediaCounts": {
-                                  "type": "object",
-                                  "properties": {
-                                    "images": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "video": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "audio": {
-                                      "type": "number",
-                                      "example": 1
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 20
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "People Issues fetched successfully",
+                "data": [
+                  {
+                    "issues": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           },
@@ -5706,7 +5401,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Problem type options for the People Issues dropdown.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
               "example": {
@@ -5714,23 +5409,12 @@
                 "message": "People Issue problem types fetched successfully",
                 "data": [
                   {
-                    "options": [
-                      {
-                        "_id": "64f000000000000000000030",
-                        "value": "Electricity",
-                        "label": "Electricity"
-                      },
-                      {
-                        "_id": "64f000000000000000000031",
-                        "value": "Road",
-                        "label": "Road"
-                      },
-                      {
-                        "_id": "64f000000000000000000032",
-                        "value": "School",
-                        "label": "School"
-                      }
-                    ]
+                    "options": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
                   }
                 ]
               }
@@ -5745,77 +5429,7 @@
           "503": {
             "description": "People Issues service is temporarily unavailable."
           }
-        }
-      }
-    },
-    "/people-issues/admin/problem-types/create": {
-      "post": {
-        "tags": [
-          "People Issues Admin"
-        ],
-        "summary": "Create a problem type for the People Issues dropdown",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "example": "Drainage"
-                },
-                "sortOrder": {
-                  "type": "number",
-                  "example": 80
-                },
-                "isActive": {
-                  "type": "boolean",
-                  "example": true
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Problem type created successfully.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem type created successfully",
-                "data": [
-                  {
-                    "_id": "64f000000000000000000030",
-                    "name": "Drainage",
-                    "isActive": true,
-                    "sortOrder": 80
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people-issues/admin/problem-types/list": {
-      "post": {
-        "tags": [
-          "People Issues Admin"
-        ],
-        "summary": "List and search People Issue problem types, including inactive types",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
+        },
         "parameters": [
           {
             "name": "body",
@@ -5824,165 +5438,76 @@
             "schema": {
               "type": "object",
               "properties": {
-                "search": {
+                "cursor": {
                   "type": "string",
-                  "example": ""
-                },
-                "includeInactive": {
-                  "type": "boolean",
-                  "example": true
-                },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 50
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Mobile dropdown endpoint: active problem types only, 10 options per request using cursor pagination."
+          }
+        ]
+      }
+    },
+    "/people-issues/media/{mediaId}": {
+      "get": {
+        "tags": [
+          "People Issues"
+        ],
+        "summary": "Preview or stream a People Issue attachment owned by the authenticated user",
+        "parameters": [
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "0e2e8a35-4b23-4d18-8d61-2d2e8a2f1b31"
           }
         ],
         "responses": {
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "404": {
+            "description": "Media not found, not owned by the authenticated user, or unavailable."
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          },
           "200": {
-            "description": "Paginated problem type master list.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem types fetched successfully",
-                "data": [
-                  {
-                    "problemTypes": [
-                      {
-                        "_id": "64f000000000000000000030",
-                        "name": "Drainage",
-                        "isActive": true,
-                        "sortOrder": 80
-                      }
-                    ],
-                    "pagination": {
-                      "page": 1,
-                      "limit": 50,
-                      "total": 1,
-                      "totalPages": 1
-                    }
-                  }
-                ]
-              }
-            }
+            "description": "Streams the requested media file for the authenticated owner."
           }
-        }
-      }
-    },
-    "/people-issues/admin/problem-types/update": {
-      "post": {
-        "tags": [
-          "People Issues Admin"
-        ],
-        "summary": "Rename, reorder, activate or deactivate a People Issue problem type",
+        },
         "security": [
           {
             "BearerAuth": []
           }
         ],
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "problemTypeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000030"
-                },
-                "name": {
-                  "type": "string",
-                  "example": "Drainage and Sewage"
-                },
-                "sortOrder": {
-                  "type": "number",
-                  "example": 80
-                },
-                "isActive": {
-                  "type": "boolean",
-                  "example": true
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Problem type updated successfully.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem type updated successfully",
-                "data": [
-                  {
-                    "_id": "64f000000000000000000030",
-                    "name": "Drainage and Sewage",
-                    "isActive": true,
-                    "sortOrder": 80
-                  }
-                ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/people-issues/admin/problem-types/delete": {
-      "post": {
-        "tags": [
-          "People Issues Admin"
-        ],
-        "summary": "Deactivate a problem type so it is no longer offered for new People Issues",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "problemTypeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000030"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Problem type deactivated. Historical People Issues are not modified.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem type deactivated successfully",
-                "data": [
-                  {
-                    "_id": "64f000000000000000000030",
-                    "name": "Drainage",
-                    "isActive": false
-                  }
-                ]
-              }
-            }
-          }
-        }
+        "produces": [
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "image/heic",
+          "image/heif",
+          "video/mp4",
+          "video/quicktime",
+          "video/webm",
+          "video/3gpp",
+          "audio/mpeg",
+          "audio/mp4",
+          "audio/aac",
+          "audio/wav",
+          "audio/ogg",
+          "audio/webm",
+          "audio/amr"
+        ]
       }
     },
     "/people-issues/admin/employees": {
@@ -6003,113 +5528,34 @@
                   "type": "string",
                   "example": "Arun"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Admin employee directory uses cursor pagination, 10 employees per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated employee list with issue counts and latest issue date. All active employees are returned, including employees with zero People Issues.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Employees fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "employees": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000001"
-                                },
-                                "name": {
-                                  "type": "string",
-                                  "example": "Arun Kumar"
-                                },
-                                "employeeCode": {
-                                  "type": "string",
-                                  "example": "TVK001"
-                                },
-                                "mobile": {
-                                  "type": "string",
-                                  "example": "9876543210"
-                                },
-                                "designation": {
-                                  "type": "string",
-                                  "example": "Union Secretary"
-                                },
-                                "image": {
-                                  "type": "string",
-                                  "example": "profile.jpg"
-                                },
-                                "issueCount": {
-                                  "type": "number",
-                                  "example": 4
-                                },
-                                "latestIssueDate": {
-                                  "type": "string",
-                                  "example": "2026-12-02"
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 20
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "Employees fetched successfully",
+                "data": [
+                  {
+                    "employees": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
@@ -6134,6 +5580,9 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "employeeId"
+              ],
               "properties": {
                 "employeeId": {
                   "type": "string",
@@ -6159,147 +5608,34 @@
                   "type": "string",
                   "example": "2026-12-31"
                 },
-                "page": {
-                  "type": "number",
-                  "example": 1
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null
                 }
               }
-            }
+            },
+            "description": "Admin issues list for selected employee uses cursor pagination, 10 issues per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated People Issues for the supplied employeeId only, with admin media URLs.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issues fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "issues": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000020"
-                                },
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-02"
-                                },
-                                "problemType": {
-                                  "type": "string",
-                                  "example": "Road"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "example": "Road damaged near the school..."
-                                },
-                                "problemFor": {
-                                  "type": "string",
-                                  "example": "Ward"
-                                },
-                                "targetName": {
-                                  "type": "string",
-                                  "example": "Ward 1"
-                                },
-                                "imageThumbnail": {
-                                  "type": "string",
-                                  "example": "https://your-domain.com/backend/people-issues/admin/media/IMAGE_MEDIA_ID"
-                                },
-                                "mediaCounts": {
-                                  "type": "object",
-                                  "properties": {
-                                    "images": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "video": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "audio": {
-                                      "type": "number",
-                                      "example": 1
-                                    }
-                                  }
-                                },
-                                "submittedBy": {
-                                  "type": "object",
-                                  "properties": {
-                                    "_id": {
-                                      "type": "string",
-                                      "example": "64f000000000000000000001"
-                                    },
-                                    "name": {
-                                      "type": "string",
-                                      "example": "Arun Kumar"
-                                    },
-                                    "employeeCode": {
-                                      "type": "string",
-                                      "example": "TVK001"
-                                    },
-                                    "mobile": {
-                                      "type": "string",
-                                      "example": "9876543210"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 20
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "People Issues fetched successfully",
+                "data": [
+                  {
+                    "issues": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
@@ -6505,64 +5841,242 @@
         ]
       }
     },
-    "/people-issues/media/{mediaId}": {
-      "get": {
+    "/people-issues/admin/problem-types/create": {
+      "post": {
         "tags": [
-          "People Issues"
+          "People Issues Admin"
         ],
-        "summary": "Preview or stream a People Issue attachment owned by the authenticated user",
-        "parameters": [
-          {
-            "name": "mediaId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "example": "0e2e8a35-4b23-4d18-8d61-2d2e8a2f1b31"
-          }
-        ],
-        "responses": {
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "An active user account is required."
-          },
-          "404": {
-            "description": "Media not found, not owned by the authenticated user, or unavailable."
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "People Issues service is temporarily unavailable."
-          },
-          "200": {
-            "description": "Streams the requested media file for the authenticated owner."
-          }
-        },
+        "summary": "Create a problem type for the People Issues dropdown",
         "security": [
           {
             "BearerAuth": []
           }
         ],
-        "produces": [
-          "image/jpeg",
-          "image/png",
-          "image/webp",
-          "image/heic",
-          "image/heif",
-          "video/mp4",
-          "video/quicktime",
-          "video/webm",
-          "video/3gpp",
-          "audio/mpeg",
-          "audio/mp4",
-          "audio/aac",
-          "audio/wav",
-          "audio/ogg",
-          "audio/webm",
-          "audio/amr"
-        ]
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "example": "Drainage"
+                },
+                "sortOrder": {
+                  "type": "number",
+                  "example": 80
+                },
+                "isActive": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type created successfully.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type created successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage",
+                    "isActive": true,
+                    "sortOrder": 80
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/list": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "List and search People Issue problem types, including inactive types",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "string",
+                  "example": "Drainage"
+                },
+                "includeInactive": {
+                  "type": "boolean",
+                  "example": true
+                },
+                "page": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 10
+                }
+              }
+            },
+            "description": "Admin dashboard problem-type management table uses numbered page pagination. This is separate from the mobile cursor list."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Numbered-page problem type management list for the admin dashboard.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem types fetched successfully",
+                "data": [
+                  {
+                    "problemTypes": [
+                      {
+                        "_id": "64f000000000000000000030",
+                        "name": "Drainage",
+                        "isActive": true,
+                        "sortOrder": 80
+                      }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 10,
+                      "total": 1,
+                      "totalPages": 1
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/update": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Rename, reorder, activate or deactivate a People Issue problem type",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "problemTypeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000030"
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Drainage and Sewage"
+                },
+                "sortOrder": {
+                  "type": "number",
+                  "example": 80
+                },
+                "isActive": {
+                  "type": "boolean",
+                  "example": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type updated successfully.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type updated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage and Sewage",
+                    "isActive": true,
+                    "sortOrder": 80
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people-issues/admin/problem-types/delete": {
+      "post": {
+        "tags": [
+          "People Issues Admin"
+        ],
+        "summary": "Deactivate a problem type so it is no longer offered for new People Issues",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "problemTypeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000030"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type deactivated. Historical People Issues are not modified.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type deactivated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage",
+                    "isActive": false
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     }
   },

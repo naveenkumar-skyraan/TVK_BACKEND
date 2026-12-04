@@ -53,4 +53,10 @@ const userSchema = new Schema<IUser>({
   }
 });
 
+// Supports cursor-paginated employee option and People Issues admin directory lists.
+userSchema.index(
+  { role: 1, s_delete: 1, name: 1, _id: 1 },
+  { name: "idx_users_role_active_name_cursor" }
+);
+
 export const UserSchema = mongoose.model<IUser>("users", userSchema);

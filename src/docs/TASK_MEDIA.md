@@ -4,7 +4,7 @@ Task attachment metadata is returned for both original task documents and employ
 
 - `originalName`: original uploaded filename; use this value as the visible label in the Flutter UI.
 - `_id`: MongoDB document identifier used internally by `previewUrl`; do not display it as the filename.
-- `previewUrl`: absolute authenticated URL built from `BASE_API_URL` or the existing `BASE_API` alias and the `/task/documents/:documentId` route. Use it directly with the user's/admin's Bearer token to preview or download the attachment.
+- `previewUrl`: absolute authenticated URL built from `BASE_API_URL` and the `/task/documents/:documentId` route. Use it directly with the user's/admin's Bearer token to preview or download the attachment.
 
 The same response mapping is applied to task details/lists and task submission details/review responses. The download response also sets `Content-Disposition` to the original filename.
 

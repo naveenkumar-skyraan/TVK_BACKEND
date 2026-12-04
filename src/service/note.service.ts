@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { NoteModel } from "../model/note.schema.js";
 import { isValidDateKey } from "../helper/istDate.js";
+import { decodeListCursor, encodeListCursor } from "../helper/cursorPagination.js";
 
 const success = (message: string, data: any = []): any => ({
   status: 1,
@@ -56,15 +57,9 @@ export class NoteService {
 
   async list(employeeId: string, filters: any = {}): Promise<any> {
     try {
-      const page = Math.max(1, Number(filters.page) || 1);
-      const limit = Math.min(100, Math.max(1, Number(filters.limit) || 20));
+      const limit = 10;
       const query: any = { employeeId: objectId(employeeId) };
-
-      if (filters.dateKey || filters.date) {
-        const dateKey = String(filters.dateKey || filters.date);
-        if (!isValidDateKey(dateKey)) return failure("Provide a valid date in YYYY-MM-DD format");
-        query.dateKey = dateKey;
-      } else if (filters.year !== undefined || filters.month !== undefined) {
+      if (filters.year !== undefined || filters.month !== undefined) {
         const year = Number(filters.year);
         const month = Number(filters.month);
         if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
@@ -75,28 +70,33 @@ export class NoteService {
         const endExclusive = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-01`;
         query.dateKey = { $gte: start, $lt: endExclusive };
       }
-
       const search = String(filters.search || "").trim();
       if (search) {
         const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        query.$or = [
+        query.$and = [{ $or: [
           { title: { $regex: escapedSearch, $options: "i" } },
           { description: { $regex: escapedSearch, $options: "i" } },
-        ];
+        ] }];
       }
-
-      const [notes, total] = await Promise.all([
-        NoteModel.find(query)
-          .sort({ dateKey: -1, created_at: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
-        NoteModel.countDocuments(query),
-      ]);
-
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        const createdAt = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+        if (!decoded || typeof decoded.dateKey !== "string" || !createdAt || Number.isNaN(createdAt.getTime()) || !validObjectId(String(decoded._id))) return failure("Invalid notes cursor");
+        const cursorFilter = { $or: [
+          { dateKey: { $lt: decoded.dateKey } },
+          { dateKey: decoded.dateKey, created_at: { $lt: createdAt } },
+          { dateKey: decoded.dateKey, created_at: createdAt, _id: { $lt: objectId(String(decoded._id)) } },
+        ] };
+        query.$and = [...(query.$and || []), cursorFilter];
+      }
+      const rows = await NoteModel.find(query).sort({ dateKey: -1, created_at: -1, _id: -1 }).limit(limit + 1).lean();
+      const hasNextPage = rows.length > limit;
+      const notes = hasNextPage ? rows.slice(0, limit) : rows;
+      const last: any = notes[notes.length - 1];
+      const nextCursor = hasNextPage && last ? encodeListCursor({ dateKey: last.dateKey, createdAt: new Date(last.created_at).toISOString(), _id: String(last._id) }) : null;
       return success("Notes fetched successfully", {
         notes: notes.map(sanitizeNote),
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to fetch notes", [error.message]);
