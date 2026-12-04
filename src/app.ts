@@ -1,5 +1,7 @@
 import express from "express"
 import dotenv from "dotenv"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
 import swaggerui from 'swagger-ui-express'
 import swaggerFile from "./config/swagger-output.json" with {type:"json"}
 import routerMembers from "./router/member.Router.js"
@@ -25,7 +27,12 @@ import peopleIssueRouter from "./router/peopleIssue.Router.js";
 import { initializePeopleIssuesDatabase } from "./db/peopleIssuesDatabase.js";
 import { startAttendanceAutoClockOutScheduler } from "./service/attendanceAutoClockOut.service.js";
 import { getApiBaseUrl } from "./helper/apiBaseUrl.js";
-dotenv.config()
+// Resolve .env from the backend root, not process.cwd(). This works when
+// running src/app.ts with tsx and when PM2 runs the compiled dist/app.js.
+const appDirectory = path.dirname(fileURLToPath(import.meta.url))
+const backendRoot = path.resolve(appDirectory, "..")
+dotenv.config({ path: path.join(backendRoot, ".env") })
+
 const app = express()
 const port = process.env.PORT
 
