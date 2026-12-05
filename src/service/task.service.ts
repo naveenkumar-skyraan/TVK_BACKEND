@@ -984,20 +984,36 @@ export class TaskService {
         ? normalizeTaskDateFilter(filters.dateKey)
         : null;
       if (useAssignedDateFilter && !selectedDateKey) return failure("dateKey must use YYYY-MM-DD format");
-      const status = String(filters.status || "All").trim();
+      // The admin calendar endpoint has no status filter. Status filtering is
+      // enabled only for the authenticated employee task feed/profile list.
+      const status = useAssignedDateFilter ? null : String(filters.status || "All").trim();
       const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"];
-      if (!allowedStatuses.includes(status)) return failure("Unsupported task status filter");
-      if (["All", "Today", "Upcoming", "In Progress"].includes(status)) await refreshStartedAssignments(employeeId);
+      if (!useAssignedDateFilter && !allowedStatuses.includes(status as string)) {
+        return failure("Unsupported task status filter");
+      }
+      if (useAssignedDateFilter || ["All", "Today", "Upcoming", "In Progress"].includes(status as string)) {
+        // Keep assignment lifecycle statuses current even though this calendar list
+        // deliberately does not filter by status.
+        await refreshStartedAssignments(employeeId);
+      }
 
-      const isReassignedHistory = status === "History" || status === "Reassigned";
-      const assignmentMatch: any = { employeeId: objectId(employeeId), isActive: isReassignedHistory ? false : true };
-      if (isReassignedHistory) assignmentMatch.status = "Reassigned";
-      else if (["Upcoming", "In Progress", "Submitted", "Completed", "Rejected"].includes(status)) assignmentMatch.status = status;
-      if (status === "Re-assign" || status === "Reassign") {
+      const isReassignedHistory = !useAssignedDateFilter && (status === "History" || status === "Reassigned");
+      const assignmentMatch: any = {
+        employeeId: objectId(employeeId),
+        isActive: isReassignedHistory ? false : true,
+      };
+      if (isReassignedHistory) {
+        assignmentMatch.status = "Reassigned";
+      } else if (!useAssignedDateFilter && ["Upcoming", "In Progress", "Submitted", "Completed", "Rejected"].includes(status as string)) {
+        assignmentMatch.status = status;
+      }
+      if (!useAssignedDateFilter && (status === "Re-assign" || status === "Reassign")) {
         assignmentMatch.status = "In Progress";
         const revisionRows = await TaskSubmissionModel.find({ employeeId: objectId(employeeId), status: "Revision Requested" }).select("_id").lean();
         const revisionIds = revisionRows.map((item: any) => item._id);
-        if (!revisionIds.length) return success("Your tasks fetched successfully", { tasks: [], pagination: { limit, nextCursor: null, hasNextPage: false } });
+        if (!revisionIds.length) {
+          return success("Your tasks fetched successfully", { tasks: [], pagination: { limit, nextCursor: null, hasNextPage: false } });
+        }
         assignmentMatch.latestSubmissionId = { $in: revisionIds };
       }
 
@@ -1010,7 +1026,7 @@ export class TaskService {
       const sortDateField = isReassignedHistory || useAssignedDateFilter
         ? "assignedStartDateKey"
         : "task.startDateKey";
-      if (status === "Today" && !useAssignedDateFilter) {
+      if (!useAssignedDateFilter && status === "Today") {
         const todayKey = currentTaskDateKey();
         taskMatch["task.startDateKey"] = { $lte: todayKey };
         taskMatch["task.endDateKey"] = { $gte: todayKey };

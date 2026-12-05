@@ -5,6 +5,11 @@
     "version": "1.0.0",
     "description": ""
   },
+  "host": "localhost:5067",
+  "basePath": "/",
+  "schemes": [
+    "http"
+  ],
   "securityDefinitions": {
     "BearerAuth": {
       "type": "apiKey",
@@ -2048,26 +2053,17 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Search employee name, mobile, designation or employeeCode. Send nextCursor unchanged to load the next 10 employees."
+            "description": "Search employee name, mobile, designation or employeeCode. Send the returned nextCursor unchanged to load the next 10 employees."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Employee options include employeeCode for display beneath the employee name. Cursor pagination returns 10 employees per request.",
+            "description": "Employee options include employeeCode for display beneath the employee name.",
             "schema": {
               "type": "object",
               "example": {
@@ -2095,6 +2091,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2136,30 +2141,22 @@
                     "Rejected"
                   ],
                   "example": "All",
-                  "description": "Profile-page status dropdown. Defaults to All."
+                  "description": "Profile-page task dropdown filter. Defaults to All."
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null,
-                  "description": "Pass taskPagination.nextCursor unchanged to load the next page."
+                  "description": "Pass taskPagination.nextCursor unchanged to fetch the next page."
                 }
               }
-            }
+            },
+            "description": "Returns the employee profile, aggregate task summary and the profile-page task list filtered by the selected status. This screen has no calendar, search or date-range filters."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Employee profile, aggregate task summary, profile-page tasks filtered by status, and cursor pagination.",
+            "description": "Employee profile, geographical assignments and task summary.",
             "schema": {
               "type": "object",
               "example": {
@@ -2189,13 +2186,6 @@
                         "Completed": 1
                       }
                     },
-                    "tasks": [],
-                    "taskFilter": "All",
-                    "taskPagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
-                    },
                     "profileDataAvailability": {
                       "emailAvailable": true,
                       "employeeCodeAvailable": true,
@@ -2205,14 +2195,22 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Returns the selected employee profile, aggregate task summary and the profile-page task list in one response. The profile page supports the visible status dropdown: All, Today, Completed, Upcoming, Re-assign and Rejected. Cursor pagination is available. No search or date-range filters are used on this screen."
+        ]
       }
     },
     "/task/admin/users/tasks": {
@@ -2220,7 +2218,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List one selected employee’s tasks for a required calendar date",
+        "summary": "List one selected employee’s tasks for a calendar date",
         "parameters": [
           {
             "name": "body",
@@ -2232,6 +2230,7 @@
                 "employeeId",
                 "dateKey"
               ],
+              "additionalProperties": false,
               "properties": {
                 "employeeId": {
                   "type": "string",
@@ -2245,31 +2244,22 @@
                 "limit": {
                   "type": "integer",
                   "example": 10,
-                  "description": "Number of tasks per page; defaults to 10."
+                  "description": "Number of tasks per page; defaults to 10; maximum 100."
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null,
-                  "description": "Pass pagination.nextCursor unchanged to load the next page."
+                  "description": "Pass pagination.nextCursor unchanged to fetch the next page."
                 }
               }
             },
-            "description": "Employee profile-page task list. Filters apply only to the employeeId supplied. Omit filters to retrieve all of that employee’s tasks. Cursor pagination returns 10 tasks per page; send nextCursor unchanged for the next page."
+            "description": "Accepts employeeId, dateKey, limit and cursor only. Any other request field, including status, search, fromDate or toDate, is rejected. Returns tasks assigned to this employee that cover the selected calendar date, using cursor pagination."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Selected employee task assignments for the selected calendar date, with cursor pagination.",
+            "description": "Tasks assigned to the selected employee that cover the selected calendar date, using cursor pagination. No status, search or date-range filters.",
             "schema": {
               "type": "object",
               "example": {
@@ -2288,14 +2278,22 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Returns only the selected employee’s task assignments covering the supplied calendar date. dateKey is required. This endpoint does not accept status, search, fromDate or toDate filters. Pass pagination.nextCursor unchanged to load the next page."
+        ]
       }
     },
     "/task/admin/tasks": {
@@ -2364,18 +2362,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
             "description": "Task created with its primary and additional employee assignments.",
             "schema": {
@@ -2421,6 +2407,18 @@
                 ]
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2433,33 +2431,50 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List tasks for a required selected calendar date with cursor pagination",
+        "summary": "List tasks for the selected calendar date with cursor pagination",
         "parameters": [
           {
             "name": "dateKey",
             "in": "query",
             "required": true,
             "type": "string",
-            "description": "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied.",
-            "example": "2026-12-05"
+            "description": "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied."
           },
           {
             "name": "cursor",
             "in": "query",
             "required": false,
-            "type": "string",
-            "description": "Opaque next-page cursor returned by the previous response."
+            "type": "string"
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
-            "type": "integer",
-            "default": 20,
-            "description": "Number of tasks per page. Defaults to 20; maximum 100."
+            "type": "integer"
           }
         ],
         "responses": {
+          "200": {
+            "description": "Admin task list for the selected calendar date, with active employee counts, admin-approved completion counts and cursor pagination.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Tasks fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-05",
+                    "tasks": [],
+                    "pagination": {
+                      "limit": 20,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
+                  }
+                ]
+              }
+            }
+          },
           "403": {
             "description": "Forbidden"
           },
@@ -2468,44 +2483,13 @@
           },
           "503": {
             "description": "Service Unavailable"
-          },
-          "200": {
-            "description": "Tasks for the selected IST calendar date. Each task includes employeeCount, completedCount and progressStatus. Only admin-approved completions count.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Tasks fetched successfully",
-                "data": {
-                  "dateKey": "2026-12-05",
-                  "tasks": [
-                    {
-                      "_id": "64f000000000000000000010",
-                      "title": "Street Light",
-                      "description": "Repair the damaged street light.",
-                      "startDateKey": "2026-12-03",
-                      "endDateKey": "2026-12-10",
-                      "employeeCount": 10,
-                      "completedCount": 3,
-                      "progressStatus": "Incomplete"
-                    }
-                  ],
-                  "pagination": {
-                    "limit": 20,
-                    "nextCursor": null,
-                    "hasNextPage": false
-                  }
-                }
-              }
-            }
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Returns all tasks covering the supplied calendar date with Completed/Incomplete progress. dateKey is required; the backend does not default to today. This screen has no status or search filters."
+        ]
       }
     },
     "/task/admin/tasks/{taskId}": {
@@ -2513,7 +2497,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get complete task details, current employee selection, assignment history, documents and status counts for the admin detail/edit page",
+        "summary": "Get task details, assignments and submission status for admin",
         "parameters": [
           {
             "name": "taskId",
@@ -2524,17 +2508,8 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Returns task fields and document URLs for the edit form, assignmentConfig for the selected primary/additional employees, and assignments for employee details, status and transfer history.",
+            "description": "Complete task data for the admin detail/edit page, including the current Primary and Additional employee selection, all assignment statuses, historical transfers, documents and status counts.",
             "schema": {
               "type": "object",
               "example": {
@@ -2610,6 +2585,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2622,18 +2606,11 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Update task details and optionally replace the required Primary plus optional Additional employee roster",
+        "summary": "Update task details and, when supplied, replace the primary/additional employee roster",
         "consumes": [
           "multipart/form-data"
         ],
         "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "example": "64f000000000000000000010"
-          },
           {
             "name": "title",
             "in": "formData",
@@ -2667,7 +2644,7 @@
             "in": "formData",
             "type": "string",
             "required": false,
-            "description": "Required when changing the assignment roster. Do not send additionalEmployeeIds without this field. Omit both employee fields to keep the current roster.",
+            "description": "When supplied, this employee becomes the required Primary assignee. Omit this field to keep the existing employee roster.",
             "example": "64f000000000000000000001"
           },
           {
@@ -2675,36 +2652,31 @@
             "in": "formData",
             "type": "string",
             "required": false,
-            "description": "Optional JSON array of Additional employee IDs. Send [] for a Primary-only assignment. This field cannot be sent without primaryEmployeeId.",
-            "example": "[\"64f000000000000000000002\",\"64f000000000000000000003\"]"
+            "description": "Optional JSON array of Additional employee IDs. Send [] to keep only the Primary employee. Do not send this field without primaryEmployeeId.",
+            "example": "[\"64f000000000000000000002\"]"
           },
           {
             "name": "documents",
             "in": "formData",
             "type": "array",
             "required": false,
+            "description": "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained.",
             "items": {
               "type": "file"
             },
-            "collectionFormat": "multi",
-            "description": "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained."
+            "collectionFormat": "multi"
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
           }
         ],
         "responses": {
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Updated task fields and, when primaryEmployeeId is supplied, the full primary/additional assignment roster. Removed employees remain in history with transfer restrictions.",
+            "description": "Updated task fields and, when primaryEmployeeId is supplied, the complete primary/additional assignment roster. Removed employees are retained as Reassigned history and receive neutral in-app transfer notifications.",
             "schema": {
               "type": "object",
               "example": {
@@ -2728,6 +2700,18 @@
                 ]
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2742,7 +2726,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get all submission versions for an assignment",
+        "summary": "Get submission versions for an assignment using cursor pagination",
         "parameters": [
           {
             "name": "assignmentId",
@@ -2757,21 +2741,12 @@
             "required": false,
             "type": "string",
             "example": "",
-            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
+            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Cursor-paginated submission history. Send nextCursor unchanged to load the next batch.",
+            "description": "Cursor-paginated submission versions for the selected assignment, oldest first.",
             "schema": {
               "type": "object",
               "example": {
@@ -2779,7 +2754,18 @@
                 "message": "Submission history fetched successfully",
                 "data": [
                   {
-                    "submissions": [],
+                    "submissions": [
+                      {
+                        "_id": "64f000000000000000000030",
+                        "assignmentId": "64f000000000000000000020",
+                        "version": 1,
+                        "completionDescription": "Work completed.",
+                        "documents": [],
+                        "status": "Approved",
+                        "reviewedBy": "64f000000000000000000002",
+                        "reviewedAt": "2026-12-04T09:00:00.000Z"
+                      }
+                    ],
                     "pagination": {
                       "limit": 10,
                       "nextCursor": null,
@@ -2789,6 +2775,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2830,13 +2825,12 @@
                 "action": {
                   "type": "string",
                   "enum": [
-                    "completed",
                     "approved",
                     "rejected",
                     "request_revision"
                   ],
-                  "example": "completed",
-                  "description": "Use completed (or approved) to approve and complete the task, rejected to reject, or request_revision to send the work back to the same employee."
+                  "example": "approved",
+                  "description": "Use approved to approve, rejected to reject, or request_revision to send the work back to the same employee."
                 },
                 "rejectionReason": {
                   "type": "string",
@@ -2850,21 +2844,12 @@
                 }
               }
             },
-            "description": "The task is marked Completed only after the admin approves the latest submission using the completed/approved action."
+            "description": "For approved, send only submissionId and action. For rejected, also send rejectionReason. For request_revision, also send revisionReason."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "The latest submission can be approved, rejected or returned to the same employee for revision.",
+            "description": "The latest submission can be approved, rejected or returned to the same employee for revision. Rejection requires rejectionReason; request_revision requires revisionReason.",
             "schema": {
               "type": "object",
               "example": {
@@ -2885,6 +2870,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2900,7 +2894,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List tasks assigned to the authenticated user",
+        "summary": "List tasks assigned to the authenticated user with cursor pagination",
         "parameters": [
           {
             "name": "status",
@@ -2922,6 +2916,14 @@
             "description": "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, Re-assign, History."
           },
           {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "",
+            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
+          },
+          {
             "name": "search",
             "in": "query",
             "required": false,
@@ -2941,28 +2943,11 @@
             "required": false,
             "type": "string",
             "example": "2026-12-31"
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "",
-            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
+            "description": "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.",
             "schema": {
               "type": "object",
               "example": {
@@ -2980,6 +2965,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3005,15 +2999,6 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
             "description": "Task assignment details. Reassigned records return a history summary without original task description or documents.",
             "schema": {
@@ -3042,6 +3027,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3088,18 +3082,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
             "description": "Task submitted successfully.",
             "schema": {
@@ -3168,6 +3150,18 @@
                 "name": "main"
               }
             }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3180,7 +3174,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "Get submission history for the authenticated user task",
+        "summary": "Get submission history for the authenticated user task using cursor pagination",
         "parameters": [
           {
             "name": "assignmentId",
@@ -3195,21 +3189,12 @@
             "required": false,
             "type": "string",
             "example": "",
-            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
+            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Cursor-paginated submission history. Send nextCursor unchanged to load the next batch.",
+            "description": "Cursor-paginated submission history for the authenticated user's own assignment.",
             "schema": {
               "type": "object",
               "example": {
@@ -3227,6 +3212,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3241,36 +3235,27 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List task notifications for the authenticated employee",
+        "summary": "List task notifications for the authenticated employee with cursor pagination",
         "parameters": [
-          {
-            "name": "unreadOnly",
-            "in": "query",
-            "required": false,
-            "type": "boolean",
-            "example": false
-          },
           {
             "name": "cursor",
             "in": "query",
             "required": false,
             "type": "string",
             "example": "",
-            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
+            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
+          },
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "example": false
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Cursor-paginated task notifications and unread count.",
+            "description": "Paginated task notifications and unread count.",
             "schema": {
               "type": "object",
               "example": {
@@ -3300,6 +3285,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3325,15 +3319,6 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
             "description": "Notification marked as read.",
             "schema": {
@@ -3350,6 +3335,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3382,6 +3376,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Returns the authorized task document bytes inline by default; set download=true to request attachment download."
+          },
           "403": {
             "description": "Forbidden"
           },
@@ -3390,9 +3387,6 @@
           },
           "503": {
             "description": "Service Unavailable"
-          },
-          "200": {
-            "description": "Returns the authorized task document bytes inline by default; set download=true to request attachment download."
           }
         },
         "security": [
@@ -3780,15 +3774,6 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
             "description": "Attendance sessions, classification, shift policy and duration totals for the selected IST date.",
             "schema": {
@@ -3822,6 +3807,15 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3870,15 +3864,6 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
             "description": "Created note object.",
             "schema": {
@@ -3930,6 +3915,15 @@
                 "name": "main"
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3944,7 +3938,7 @@
         "tags": [
           "Notes"
         ],
-        "summary": "List the authenticated employee personal notes",
+        "summary": "List the authenticated employee personal notes using cursor pagination",
         "parameters": [
           {
             "name": "body",
@@ -3975,32 +3969,86 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Filter by date or month. Cursor pagination returns 10 notes per request."
+            "description": "Filter by dateKey/date, or by year and month. Pass the returned nextCursor as cursor to load the next 10 notes."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated notes owned by the authenticated employee.",
+            "description": "Paginated notes owned by the authenticated employee.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Notes fetched successfully",
-                "data": [
-                  {
-                    "notes": [],
-                    "pagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Notes fetched successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "notes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "_id": {
+                                  "type": "string",
+                                  "example": "64f000000000000000000001"
+                                },
+                                "dateKey": {
+                                  "type": "string",
+                                  "example": "2026-12-01"
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "example": "Electricity Problem"
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "example": "Road damaged near school."
+                                }
+                              }
+                            }
+                          },
+                          "pagination": {
+                            "type": "object",
+                            "properties": {
+                              "limit": {
+                                "type": "number",
+                                "example": 10
+                              },
+                              "nextCursor": {},
+                              "hasNextPage": {
+                                "type": "boolean",
+                                "example": false
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           },
@@ -4442,8 +4490,6 @@
                         "isActive": true,
                         "isHistory": false,
                         "canSubmit": true,
-                        "assignedAt": "2026-11-30T10:00:00.000Z",
-                        "taskId": "64f000000000000000000010",
                         "title": "Field Visit",
                         "description": "Visit the assigned area and submit the field report.",
                         "startDateKey": "2026-12-01",
@@ -4456,9 +4502,7 @@
                         "_id": "64f000000000000000000040",
                         "dateKey": "2026-12-01",
                         "title": "Meeting Notes",
-                        "description": "Discussed the field visit.",
-                        "created_at": "2026-12-01T09:00:00.000Z",
-                        "updated_at": "2026-12-01T09:00:00.000Z"
+                        "description": "Discussed the field visit."
                       }
                     ]
                   }
@@ -4506,17 +4550,17 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Search active members by Voter ID; cursor pagination returns 10 matches per request."
+            "description": "Search active members by Voter ID. Use nextCursor to load the next 10 matches."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated matching members with limited profile and geography details.",
+            "description": "Cursor-paginated matching members within the authenticated user's assigned Panchayaths.",
             "schema": {
               "type": "object",
               "example": {
@@ -4586,17 +4630,17 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Assigned Panchayat, Village and Ward options use cursor pagination independently. Reset cursor when parent selection or search changes."
+            "description": "Returns assigned Panchayat, Village or Ward options. Each level uses its own cursor; reset cursor to null when the parent selection or search changes."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated assigned Panchayat, Village or Ward dropdown options.",
+            "description": "Cursor-paginated Panchayat, Village or Ward dropdown options. Reset cursor when the parent selection or search changes.",
             "schema": {
               "type": "object",
               "example": {
@@ -4604,7 +4648,6 @@
                 "message": "Village options fetched successfully",
                 "data": [
                   {
-                    "level": "Village",
                     "options": [],
                     "pagination": {
                       "limit": 10,
@@ -4746,21 +4789,6 @@
           }
         ],
         "responses": {
-          "400": {
-            "description": "Invalid issue fields, target references or attachment restrictions."
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "An active user account is required."
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "People Issues service is temporarily unavailable."
-          },
           "200": {
             "description": "People Issue created successfully.",
             "schema": {
@@ -4866,6 +4894,21 @@
                 "name": "main"
               }
             }
+          },
+          "400": {
+            "description": "Invalid issue fields, target references or attachment restrictions."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
           }
         },
         "security": [
@@ -4899,32 +4942,115 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "User-side People Issues feed uses cursor pagination, 10 issues per request."
+            "description": "User-side People Issues feed. Pass nextCursor to load the next 10 issues."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
+            "description": "Paginated issue cards belonging to the authenticated user.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issues fetched successfully",
-                "data": [
-                  {
-                    "issues": [],
-                    "pagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issues fetched successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "issues": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "_id": {
+                                  "type": "string",
+                                  "example": "64f000000000000000000020"
+                                },
+                                "dateKey": {
+                                  "type": "string",
+                                  "example": "2026-12-02"
+                                },
+                                "problemType": {
+                                  "type": "string",
+                                  "example": "Road"
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "example": "Road damaged near the school, causing problems..."
+                                },
+                                "problemFor": {
+                                  "type": "string",
+                                  "example": "Ward"
+                                },
+                                "targetName": {
+                                  "type": "string",
+                                  "example": "Ward 1"
+                                },
+                                "imageThumbnail": {
+                                  "type": "string",
+                                  "example": "https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID"
+                                },
+                                "mediaCounts": {
+                                  "type": "object",
+                                  "properties": {
+                                    "images": {
+                                      "type": "number",
+                                      "example": 1
+                                    },
+                                    "video": {
+                                      "type": "number",
+                                      "example": 1
+                                    },
+                                    "audio": {
+                                      "type": "number",
+                                      "example": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "pagination": {
+                            "type": "object",
+                            "properties": {
+                              "limit": {
+                                "type": "number",
+                                "example": 10
+                              },
+                              "nextCursor": {},
+                              "hasNextPage": {
+                                "type": "boolean",
+                                "example": false
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           },
@@ -5157,43 +5283,7 @@
         "tags": [
           "People Issues"
         ],
-        "summary": "List available People Issue problem types for the create form dropdown",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem types fetched successfully",
-                "data": [
-                  {
-                    "options": [],
-                    "pagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
-                    }
-                  }
-                ]
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "An active user account is required."
-          },
-          "503": {
-            "description": "People Issues service is temporarily unavailable."
-          }
-        },
+        "summary": "List active People Issue problem types for the mobile create-form dropdown using cursor pagination",
         "parameters": [
           {
             "name": "body",
@@ -5204,12 +5294,98 @@
               "properties": {
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Mobile dropdown endpoint: active problem types only, 10 options per request using cursor pagination."
+            "description": "Mobile dropdown list of active problem types only. Cursor pagination returns 10 options per request."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Problem type options for the People Issues dropdown.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issue problem types fetched successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "_id": {
+                                  "type": "string",
+                                  "example": "64f000000000000000000031"
+                                },
+                                "value": {
+                                  "type": "string",
+                                  "example": "Road"
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "example": "Road"
+                                }
+                              }
+                            }
+                          },
+                          "pagination": {
+                            "type": "object",
+                            "properties": {
+                              "limit": {
+                                "type": "number",
+                                "example": 10
+                              },
+                              "nextCursor": {},
+                              "hasNextPage": {
+                                "type": "boolean",
+                                "example": false
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "xml": {
+                "name": "main"
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
           }
         ]
       }
@@ -5230,6 +5406,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Streams the requested media file for the authenticated owner."
+          },
           "401": {
             "description": "Authentication required."
           },
@@ -5244,9 +5423,6 @@
           },
           "503": {
             "description": "People Issues service is temporarily unavailable."
-          },
-          "200": {
-            "description": "Streams the requested media file for the authenticated owner."
           }
         },
         "security": [
@@ -5294,32 +5470,102 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Admin employee directory uses cursor pagination, 10 employees per request."
+            "description": "Admin employee directory. Cursor pagination returns 10 employees per request, including employees with zero People Issues."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
+            "description": "Cursor-paginated employee list with issue counts and latest issue date. All active employees are returned, including employees with zero People Issues.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Employees fetched successfully",
-                "data": [
-                  {
-                    "employees": [],
-                    "pagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Employees fetched successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "employees": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "_id": {
+                                  "type": "string",
+                                  "example": "64f000000000000000000001"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "example": "Arun Kumar"
+                                },
+                                "employeeCode": {
+                                  "type": "string",
+                                  "example": "TVK001"
+                                },
+                                "mobile": {
+                                  "type": "string",
+                                  "example": "9876543210"
+                                },
+                                "designation": {
+                                  "type": "string",
+                                  "example": "Union Secretary"
+                                },
+                                "image": {
+                                  "type": "string",
+                                  "example": "profile.jpg"
+                                },
+                                "issueCount": {
+                                  "type": "number",
+                                  "example": 4
+                                },
+                                "latestIssueDate": {
+                                  "type": "string",
+                                  "example": "2026-12-02"
+                                }
+                              }
+                            }
+                          },
+                          "pagination": {
+                            "type": "object",
+                            "properties": {
+                              "limit": {
+                                "type": "number",
+                                "example": 10
+                              },
+                              "nextCursor": {},
+                              "hasNextPage": {
+                                "type": "boolean",
+                                "example": false
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           }
@@ -5374,32 +5620,136 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "x-nullable": true,
+                  "nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Admin issues list for selected employee uses cursor pagination, 10 issues per request."
+            "description": "Admin issue list for the selected employee. Cursor pagination returns 10 issues per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
+            "description": "Cursor-paginated People Issues for the supplied employeeId only, with admin media URLs.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issues fetched successfully",
-                "data": [
-                  {
-                    "issues": [],
-                    "pagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issues fetched successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "issues": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "_id": {
+                                  "type": "string",
+                                  "example": "64f000000000000000000020"
+                                },
+                                "dateKey": {
+                                  "type": "string",
+                                  "example": "2026-12-02"
+                                },
+                                "problemType": {
+                                  "type": "string",
+                                  "example": "Road"
+                                },
+                                "description": {
+                                  "type": "string",
+                                  "example": "Road damaged near the school..."
+                                },
+                                "problemFor": {
+                                  "type": "string",
+                                  "example": "Ward"
+                                },
+                                "targetName": {
+                                  "type": "string",
+                                  "example": "Ward 1"
+                                },
+                                "imageThumbnail": {
+                                  "type": "string",
+                                  "example": "https://your-domain.com/backend/people-issues/admin/media/IMAGE_MEDIA_ID"
+                                },
+                                "mediaCounts": {
+                                  "type": "object",
+                                  "properties": {
+                                    "images": {
+                                      "type": "number",
+                                      "example": 1
+                                    },
+                                    "video": {
+                                      "type": "number",
+                                      "example": 1
+                                    },
+                                    "audio": {
+                                      "type": "number",
+                                      "example": 1
+                                    }
+                                  }
+                                },
+                                "submittedBy": {
+                                  "type": "object",
+                                  "properties": {
+                                    "_id": {
+                                      "type": "string",
+                                      "example": "64f000000000000000000001"
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "example": "Arun Kumar"
+                                    },
+                                    "employeeCode": {
+                                      "type": "string",
+                                      "example": "TVK001"
+                                    },
+                                    "mobile": {
+                                      "type": "string",
+                                      "example": "9876543210"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "pagination": {
+                            "type": "object",
+                            "properties": {
+                              "limit": {
+                                "type": "number",
+                                "example": 10
+                              },
+                              "nextCursor": {},
+                              "hasNextPage": {
+                                "type": "boolean",
+                                "example": false
+                              }
+                            }
+                          }
+                        }
+                      }
                     }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           }
@@ -5600,11 +5950,6 @@
           "People Issues Admin"
         ],
         "summary": "Create a problem type for the People Issues dropdown",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "body",
@@ -5634,21 +5979,60 @@
             "description": "Problem type created successfully.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem type created successfully",
-                "data": [
-                  {
-                    "_id": "64f000000000000000000030",
-                    "name": "Drainage",
-                    "isActive": true,
-                    "sortOrder": 80
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issue problem type created successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "_id": {
+                            "type": "string",
+                            "example": "64f000000000000000000030"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Drainage"
+                          },
+                          "isActive": {
+                            "type": "boolean",
+                            "example": true
+                          },
+                          "sortOrder": {
+                            "type": "number",
+                            "example": 80
+                          }
+                        }
+                      }
+                    }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/people-issues/admin/problem-types/list": {
@@ -5657,11 +6041,6 @@
           "People Issues Admin"
         ],
         "summary": "List and search People Issue problem types, including inactive types",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "body",
@@ -5688,39 +6067,97 @@
                 }
               }
             },
-            "description": "Admin dashboard problem-type management table uses numbered page pagination. This is separate from the mobile cursor list."
+            "description": "Admin dashboard management table. This endpoint intentionally uses numbered page pagination and is separate from the mobile cursor-based dropdown list."
           }
         ],
         "responses": {
           "200": {
-            "description": "Numbered-page problem type management list for the admin dashboard.",
+            "description": "Paginated problem type master list.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem types fetched successfully",
-                "data": [
-                  {
-                    "problemTypes": [
-                      {
-                        "_id": "64f000000000000000000030",
-                        "name": "Drainage",
-                        "isActive": true,
-                        "sortOrder": 80
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issue problem types fetched successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "problemTypes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "_id": {
+                                  "type": "string",
+                                  "example": "64f000000000000000000030"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "example": "Drainage"
+                                },
+                                "isActive": {
+                                  "type": "boolean",
+                                  "example": true
+                                },
+                                "sortOrder": {
+                                  "type": "number",
+                                  "example": 80
+                                }
+                              }
+                            }
+                          },
+                          "pagination": {
+                            "type": "object",
+                            "properties": {
+                              "page": {
+                                "type": "number",
+                                "example": 1
+                              },
+                              "limit": {
+                                "type": "number",
+                                "example": 10
+                              },
+                              "total": {
+                                "type": "number",
+                                "example": 1
+                              },
+                              "totalPages": {
+                                "type": "number",
+                                "example": 1
+                              }
+                            }
+                          }
+                        }
                       }
-                    ],
-                    "pagination": {
-                      "page": 1,
-                      "limit": 10,
-                      "total": 1,
-                      "totalPages": 1
                     }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/people-issues/admin/problem-types/update": {
@@ -5729,11 +6166,6 @@
           "People Issues Admin"
         ],
         "summary": "Rename, reorder, activate or deactivate a People Issue problem type",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "body",
@@ -5767,21 +6199,60 @@
             "description": "Problem type updated successfully.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem type updated successfully",
-                "data": [
-                  {
-                    "_id": "64f000000000000000000030",
-                    "name": "Drainage and Sewage",
-                    "isActive": true,
-                    "sortOrder": 80
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issue problem type updated successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "_id": {
+                            "type": "string",
+                            "example": "64f000000000000000000030"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Drainage and Sewage"
+                          },
+                          "isActive": {
+                            "type": "boolean",
+                            "example": true
+                          },
+                          "sortOrder": {
+                            "type": "number",
+                            "example": 80
+                          }
+                        }
+                      }
+                    }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/people-issues/admin/problem-types/delete": {
@@ -5790,11 +6261,6 @@
           "People Issues Admin"
         ],
         "summary": "Deactivate a problem type so it is no longer offered for new People Issues",
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ],
         "parameters": [
           {
             "name": "body",
@@ -5816,20 +6282,56 @@
             "description": "Problem type deactivated. Historical People Issues are not modified.",
             "schema": {
               "type": "object",
-              "example": {
-                "status": 1,
-                "message": "People Issue problem type deactivated successfully",
-                "data": [
-                  {
-                    "_id": "64f000000000000000000030",
-                    "name": "Drainage",
-                    "isActive": false
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "example": "object"
+                },
+                "example": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "number",
+                      "example": 1
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "People Issue problem type deactivated successfully"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "_id": {
+                            "type": "string",
+                            "example": "64f000000000000000000030"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Drainage"
+                          },
+                          "isActive": {
+                            "type": "boolean",
+                            "example": false
+                          }
+                        }
+                      }
+                    }
                   }
-                ]
+                }
+              },
+              "xml": {
+                "name": "main"
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     }
   },

@@ -37,7 +37,26 @@ export class TaskController {
   };
 
   listAdminEmployeeTasks: RequestHandler = async (req, res) => {
-    const result = await this.taskService.listAdminEmployeeTasks(String(req.body?.employeeId || ""), req.body || {});
+    // This calendar endpoint accepts only employeeId, dateKey and cursor pagination.
+    // Reject profile-page status/search/date-range filters instead of silently applying them.
+    const allowedFields = new Set(["employeeId", "dateKey", "limit", "cursor"]);
+    const unsupportedFields = Object.keys(req.body || {}).filter((field) => !allowedFields.has(field));
+    if (unsupportedFields.length) {
+      return res.status(400).json({
+        status: 0,
+        message: `Unsupported request field(s): ${unsupportedFields.join(", ")}. Allowed fields: employeeId, dateKey, limit, cursor.`,
+        data: [],
+      });
+    }
+
+    const result = await this.taskService.listAdminEmployeeTasks(
+      String(req.body?.employeeId || ""),
+      {
+        dateKey: req.body?.dateKey,
+        limit: req.body?.limit,
+        cursor: req.body?.cursor,
+      },
+    );
     return res.status(result.status ? 200 : 400).json(result);
   };
 

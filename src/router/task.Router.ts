@@ -50,7 +50,7 @@ taskRouter.post(
   "/admin/users/tasks",
   /* #swagger.tags = ['Task Admin'] */
   /* #swagger.summary = 'List one selected employee’s tasks for a calendar date' */
-  /* #swagger.description = 'Returns only the selected employee’s task assignments that cover the selected calendar date. This is the Employee tab View Tasks screen. It has no status, search or date-range filters. Pass nextCursor unchanged to load the next page.' */
+  /* #swagger.description = 'Returns only the selected employee’s task assignments that cover the selected calendar date. This is the Employee tab View Tasks screen. The request accepts employeeId, dateKey, limit and cursor only; any other request field, including status, search or date-range fields, is rejected. Pass pagination.nextCursor unchanged to load the next page.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', dateKey: '2026-12-05', limit: 10, cursor: null } } */
   authClass.authMiddelware,
