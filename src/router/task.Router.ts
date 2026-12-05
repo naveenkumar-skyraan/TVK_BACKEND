@@ -37,9 +37,10 @@ taskRouter.post(
 taskRouter.post(
   "/admin/users/profile",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Get an individual user profile for the admin task module' */
+  /* #swagger.summary = 'Get employee profile, task summary and filtered tasks' */
+  /* #swagger.description = 'Returns the selected employee profile, aggregate task summary and the profile-page task list in one response. The profile page supports only the visible status dropdown: All, Today, Completed, Upcoming, Re-assign and Rejected. Cursor pagination is available. No search or date-range filters are used on this screen.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001' } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', status: 'All', cursor: null } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.getAdminEmployeeProfile
@@ -48,9 +49,10 @@ taskRouter.post(
 taskRouter.post(
   "/admin/users/tasks",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'List tasks assigned to one user for admin viewing with cursor pagination' */
+  /* #swagger.summary = 'List one selected employee’s tasks for a calendar date' */
+  /* #swagger.description = 'Returns only the selected employee’s task assignments that cover the selected calendar date. This is the Employee tab View Tasks screen. It has no status, search or date-range filters. Pass nextCursor unchanged to load the next page.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', status: 'All', search: '', fromDate: '2026-12-01', toDate: '2026-12-31', cursor: null } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', dateKey: '2026-12-05', limit: 10, cursor: null } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.listAdminEmployeeTasks
@@ -78,13 +80,11 @@ taskRouter.post(
 taskRouter.get(
   "/admin/tasks",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'List all tasks for admin' */
-  /* #swagger.parameters['page'] = { in: 'query', required: false, type: 'integer', default: 1 } */
-  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', default: 20 } */
-  /* #swagger.parameters['status'] = { in: 'query', required: false, type: 'string', default: 'All', enum: ['All', 'Upcoming', 'In Progress', 'Submitted', 'Rejected', 'Completed'] } */
-  /* #swagger.parameters['search'] = { in: 'query', required: false, type: 'string', default: 'road' } */
-  /* #swagger.parameters['fromDate'] = { in: 'query', required: false, type: 'string', default: '2026-12-01' } */
-  /* #swagger.parameters['toDate'] = { in: 'query', required: false, type: 'string', default: '2026-12-31' } */
+  /* #swagger.summary = 'List tasks for the selected calendar date with cursor pagination' */
+  /* #swagger.description = 'Returns task details and an overall Completed/Incomplete progress summary for the selected date. This screen has no status or search filters.' */
+  /* #swagger.parameters['dateKey'] = { in: 'query', required: false, type: 'string', description: 'Selected calendar date in IST (YYYY-MM-DD). Defaults to today. Tasks spanning this date are returned.' } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', description: 'Opaque cursor returned by the previous response.' } */
+  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', description: 'Number of tasks per page; defaults to 20.' } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   authClass.authMiddelware,
   requireTaskAdmin,
@@ -140,7 +140,7 @@ taskRouter.post(
   /* #swagger.summary = 'Approve, reject or request revision for the latest user task submission' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { submissionId: '64f000000000000000000030', action: 'approved' } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { submissionId: '64f000000000000000000030', action: 'completed' } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.reviewSubmission

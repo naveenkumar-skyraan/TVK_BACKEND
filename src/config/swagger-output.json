@@ -2109,7 +2109,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get an individual user profile for the admin task module",
+        "summary": "Get employee profile, task summary and filtered tasks",
         "parameters": [
           {
             "name": "body",
@@ -2117,10 +2117,32 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "employeeId"
+              ],
               "properties": {
                 "employeeId": {
                   "type": "string",
                   "example": "64f000000000000000000001"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "All",
+                    "Today",
+                    "Completed",
+                    "Upcoming",
+                    "Re-assign",
+                    "Rejected"
+                  ],
+                  "example": "All",
+                  "description": "Profile-page status dropdown. Defaults to All."
+                },
+                "cursor": {
+                  "type": "string",
+                  "x-nullable": true,
+                  "example": null,
+                  "description": "Pass taskPagination.nextCursor unchanged to load the next page."
                 }
               }
             }
@@ -2137,7 +2159,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Employee profile, geographical assignments and task summary.",
+            "description": "Employee profile, aggregate task summary, profile-page tasks filtered by status, and cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -2167,6 +2189,13 @@
                         "Completed": 1
                       }
                     },
+                    "tasks": [],
+                    "taskFilter": "All",
+                    "taskPagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    },
                     "profileDataAvailability": {
                       "emailAvailable": true,
                       "employeeCodeAvailable": true,
@@ -2182,7 +2211,8 @@
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns the selected employee profile, aggregate task summary and the profile-page task list in one response. The profile page supports the visible status dropdown: All, Today, Completed, Upcoming, Re-assign and Rejected. Cursor pagination is available. No search or date-range filters are used on this screen."
       }
     },
     "/task/admin/users/tasks": {
@@ -2190,7 +2220,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List tasks assigned to one user for admin viewing",
+        "summary": "List one selected employee’s tasks for a calendar date",
         "parameters": [
           {
             "name": "body",
@@ -2198,35 +2228,33 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "employeeId"
+              ],
               "properties": {
                 "employeeId": {
                   "type": "string",
                   "example": "64f000000000000000000001"
                 },
-                "status": {
+                "dateKey": {
                   "type": "string",
-                  "example": "All"
+                  "example": "2026-12-05",
+                  "description": "Selected calendar date in IST (YYYY-MM-DD). Defaults to today."
                 },
-                "search": {
-                  "type": "string",
-                  "example": ""
-                },
-                "fromDate": {
-                  "type": "string",
-                  "example": "2026-12-01"
-                },
-                "toDate": {
-                  "type": "string",
-                  "example": "2026-12-31"
+                "limit": {
+                  "type": "integer",
+                  "example": 10,
+                  "description": "Number of tasks per page; defaults to 10."
                 },
                 "cursor": {
                   "type": "string",
                   "x-nullable": true,
-                  "example": null
+                  "example": null,
+                  "description": "Pass pagination.nextCursor unchanged to load the next page."
                 }
               }
             },
-            "description": "Selected employee task list uses cursor pagination. Send nextCursor unchanged to load the next 10 tasks."
+            "description": "Employee profile-page task list. Filters apply only to the employeeId supplied. Omit filters to retrieve all of that employee’s tasks. Cursor pagination returns 10 tasks per page; send nextCursor unchanged for the next page."
           }
         ],
         "responses": {
@@ -2240,7 +2268,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Selected employee task list with cursor pagination and employee details.",
+            "description": "Selected employee task assignments for the selected calendar date, with cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -2248,20 +2276,12 @@
                 "message": "Employee tasks fetched successfully",
                 "data": [
                   {
+                    "dateKey": "2026-12-05",
                     "tasks": [],
                     "pagination": {
                       "limit": 10,
                       "nextCursor": null,
                       "hasNextPage": false
-                    },
-                    "status": "All",
-                    "employee": {
-                      "_id": "64f000000000000000000001",
-                      "employeeCode": "TVK001",
-                      "name": "Arun Kumar",
-                      "designation": "Volunteer",
-                      "mobile": "9876543210",
-                      "image": null
                     }
                   }
                 ]
@@ -2273,7 +2293,8 @@
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns only the selected employee’s task assignments that cover the selected calendar date. This is the Employee tab View Tasks screen. It has no status, search or date-range filters. Pass nextCursor unchanged to load the next page."
       }
     },
     "/task/admin/tasks": {
@@ -2411,58 +2432,30 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List all tasks for admin",
+        "summary": "List tasks for the selected calendar date with cursor pagination",
         "parameters": [
           {
-            "name": "page",
+            "name": "dateKey",
             "in": "query",
             "required": false,
-            "type": "integer",
-            "example": 1
+            "type": "string",
+            "description": "Selected calendar date in IST (YYYY-MM-DD). Defaults to today. Tasks spanning this date are returned.",
+            "example": "2026-12-05"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Opaque next-page cursor returned by the previous response."
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "type": "integer",
-            "example": 20
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "enum": [
-              "All",
-              "Upcoming",
-              "In Progress",
-              "Submitted",
-              "Rejected",
-              "Completed"
-            ],
-            "example": "All",
-            "description": "Status values: All, Upcoming, In Progress, Submitted, Rejected, Completed."
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "road"
-          },
-          {
-            "name": "fromDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "2026-12-01"
-          },
-          {
-            "name": "toDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "2026-12-31"
+            "default": 20,
+            "description": "Number of tasks per page. Defaults to 20; maximum 100."
           }
         ],
         "responses": {
@@ -2476,23 +2469,32 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Task list with active employee counts, per-status counts and pagination.",
+            "description": "Tasks for the selected IST calendar date. Each task includes employeeCount, completedCount and progressStatus. Only admin-approved completions count.",
             "schema": {
               "type": "object",
               "example": {
                 "status": 1,
                 "message": "Tasks fetched successfully",
-                "data": [
-                  {
-                    "tasks": [],
-                    "pagination": {
-                      "page": 1,
-                      "limit": 20,
-                      "total": 0,
-                      "totalPages": 0
+                "data": {
+                  "dateKey": "2026-12-05",
+                  "tasks": [
+                    {
+                      "_id": "64f000000000000000000010",
+                      "title": "Street Light",
+                      "description": "Repair the damaged street light.",
+                      "startDateKey": "2026-12-03",
+                      "endDateKey": "2026-12-10",
+                      "employeeCount": 10,
+                      "completedCount": 3,
+                      "progressStatus": "Incomplete"
                     }
+                  ],
+                  "pagination": {
+                    "limit": 20,
+                    "nextCursor": null,
+                    "hasNextPage": false
                   }
-                ]
+                }
               }
             }
           }
@@ -2501,7 +2503,8 @@
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns task details and an overall Completed/Incomplete progress summary for the selected date. This screen has no status or search filters."
       }
     },
     "/task/admin/tasks/{taskId}": {
@@ -2826,12 +2829,13 @@
                 "action": {
                   "type": "string",
                   "enum": [
+                    "completed",
                     "approved",
                     "rejected",
                     "request_revision"
                   ],
-                  "example": "approved",
-                  "description": "Use approved to approve, rejected to reject, or request_revision to send the work back to the same employee."
+                  "example": "completed",
+                  "description": "Use completed (or approved) to approve and complete the task, rejected to reject, or request_revision to send the work back to the same employee."
                 },
                 "rejectionReason": {
                   "type": "string",
@@ -2845,7 +2849,7 @@
                 }
               }
             },
-            "description": "For approved, send only submissionId and action. For rejected, also send rejectionReason. For request_revision, also send revisionReason."
+            "description": "The task is marked Completed only after the admin approves the latest submission using the completed/approved action."
           }
         ],
         "responses": {

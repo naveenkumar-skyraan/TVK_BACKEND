@@ -29,7 +29,10 @@ export class TaskController {
   };
 
   getAdminEmployeeProfile: RequestHandler = async (req, res) => {
-    const result = await this.taskService.getAdminEmployeeProfile(String(req.body?.employeeId || ""));
+    const result = await this.taskService.getAdminEmployeeProfile(
+      String(req.body?.employeeId || ""),
+      req.body || {},
+    );
     return res.status(result.status ? 200 : 404).json(result);
   };
 

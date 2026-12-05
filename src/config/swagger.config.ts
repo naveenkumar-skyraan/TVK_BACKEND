@@ -357,8 +357,24 @@ async function generateSwagger() {
   setBodySchema(
     "/task/admin/users/tasks",
     "post",
-    { type: "object", properties: { employeeId: { type: "string", example: "64f000000000000000000001" }, status: { type: "string", example: "All" }, search: { type: "string", example: "" }, fromDate: { type: "string", example: "2026-12-01" }, toDate: { type: "string", example: "2026-12-31" }, cursor: { type: "string", nullable: true, example: null } } },
-    "This selected-employee task feed uses cursor pagination. Send the returned nextCursor as cursor for the next batch.",
+    {
+      type: "object",
+      required: ["employeeId"],
+      properties: {
+        employeeId: { type: "string", example: "64f000000000000000000001" },
+        status: {
+          type: "string",
+          enum: ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"],
+          example: "All",
+          description: "Filter the selected employee's assignments by status. Defaults to All.",
+        },
+        search: { type: "string", example: "", description: "Optional task title or description search." },
+        fromDate: { type: "string", example: "2026-12-01", description: "Optional inclusive start of the date range (YYYY-MM-DD)." },
+        toDate: { type: "string", example: "2026-12-31", description: "Optional inclusive end of the date range (YYYY-MM-DD)." },
+        cursor: { type: "string", nullable: true, example: null, description: "Pass nextCursor from the previous response to fetch the next page." },
+      },
+    },
+    "Employee profile-page task list. Filters apply only to the employeeId supplied. Omit filters to retrieve all of that employee's tasks. Cursor pagination returns 10 tasks per page; send nextCursor unchanged for the next page.",
   );
   setBodySchema(
     "/people-issues/member-search",

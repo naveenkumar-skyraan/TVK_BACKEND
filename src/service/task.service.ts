@@ -345,56 +345,59 @@ export class TaskService {
 
   async listAdminTasks(filters: any = {}): Promise<any> {
     try {
-      const requestedStatus = String(filters.status || "All").trim();
-      if (["All", "Upcoming", "In Progress"].includes(requestedStatus)) {
-        await refreshAllStartedAssignments();
-      }
-      const page = Math.max(1, Number(filters.page) || 1);
-      const limit = Math.min(100, Math.max(1, Number(filters.limit) || 20));
-      const query: any = {};
+      // Refresh time-based assignment states before calculating the task progress summary.
+      // The admin task-list screen has no status or search filters.
+      await refreshAllStartedAssignments();
 
-      if (filters.search) {
-        const safeSearch = escapeRegex(String(filters.search).trim());
-        query.$or = [
-          { title: { $regex: safeSearch, $options: "i" } },
-          { description: { $regex: safeSearch, $options: "i" } },
+      // The admin calendar selects one IST date. A task is visible on every
+      // date between its start and end date, inclusive.
+      const dateKey = filters.dateKey === undefined || filters.dateKey === null || filters.dateKey === ""
+        ? currentTaskDateKey()
+        : normalizeTaskDateFilter(String(filters.dateKey));
+      if (!dateKey) return failure("dateKey must use YYYY-MM-DD format");
+
+      const limit = Math.min(100, Math.max(1, Number(filters.limit) || 20));
+      const query: any = {
+        startDateKey: { $lte: dateKey },
+        endDateKey: { $gte: dateKey },
+      };
+
+      // Only tasks with at least one current active assignee belong in the admin task feed.
+      // Completion state is returned as a summary, not used as a listing filter.
+      const matchingTaskIds = await TaskAssignmentModel.distinct("taskId", { isActive: true });
+      query._id = { $in: matchingTaskIds };
+
+      if (filters.cursor) {
+        const decoded = decodeListCursor(filters.cursor);
+        const createdAt = decoded?.createdAt ? new Date(decoded.createdAt) : null;
+        if (
+          !decoded || typeof decoded.startDateKey !== "string" ||
+          !isValidDateKey(decoded.startDateKey) || !createdAt ||
+          Number.isNaN(createdAt.getTime()) || !isValidId(String(decoded._id))
+        ) {
+          return failure("Invalid task cursor");
+        }
+        query.$and = [
+          ...(query.$and || []),
+          {
+            $or: [
+              { startDateKey: { $lt: decoded.startDateKey } },
+              { startDateKey: decoded.startDateKey, created_at: { $lt: createdAt } },
+              { startDateKey: decoded.startDateKey, created_at: createdAt, _id: { $lt: objectId(String(decoded._id)) } },
+            ],
+          },
         ];
       }
-      if (filters.fromDate) {
-        const fromDateKey = normalizeTaskDateFilter(String(filters.fromDate));
-        if (!fromDateKey) return failure("fromDate must use YYYY-MM-DD format");
-        query.endDateKey = { $gte: fromDateKey };
-      }
-      if (filters.toDate) {
-        const toDateKey = normalizeTaskDateFilter(String(filters.toDate));
-        if (!toDateKey) return failure("toDate must use YYYY-MM-DD format");
-        query.startDateKey = { ...(query.startDateKey || {}), $lte: toDateKey };
-      }
 
-      if (filters.fromDate && filters.toDate && String(filters.fromDate) > String(filters.toDate)) {
-        return failure("fromDate cannot be after toDate");
-      }
-
-      if (filters.status && filters.status !== "All") {
-        const matchingTaskIds = await TaskAssignmentModel.distinct("taskId", {
-          status: filters.status,
-          isActive: true,
-        });
-        query._id = { $in: matchingTaskIds };
-      }
-
-      const [tasks, total] = await Promise.all([
-        TaskModel.find(query)
-          .sort({ startDateKey: -1, created_at: -1 })
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .lean(),
-        TaskModel.countDocuments(query),
-      ]);
-
+      const records = await TaskModel.find(query)
+        .sort({ startDateKey: -1, created_at: -1, _id: -1 })
+        .limit(limit + 1)
+        .lean();
+      const hasNextPage = records.length > limit;
+      const tasks = hasNextPage ? records.slice(0, limit) : records;
       const taskIds = tasks.map((task: any) => task._id);
       const assignments = taskIds.length
-        ? await TaskAssignmentModel.find({ taskId: { $in: taskIds } }).sort({ created_at: 1 }).lean()
+        ? await TaskAssignmentModel.find({ taskId: { $in: taskIds }, isActive: true }).sort({ created_at: 1 }).lean()
         : [];
       const users = await getUsersByIds([
         ...assignments.map((item: any) => item.employeeId),
@@ -411,31 +414,37 @@ export class TaskService {
       }
 
       const result = tasks.map((task: any) => {
-        const taskAssignments = assignmentGroups.get(String(task._id)) || [];
-        const activeAssignments = taskAssignments.filter((item: any) => item.isActive === true);
-        const statusCounts: Record<string, number> = {
-          Upcoming: 0,
-          "In Progress": 0,
-          Submitted: 0,
-          Rejected: 0,
-          Completed: 0,
-        };
-        for (const assignment of activeAssignments) {
-          statusCounts[assignment.status] = (statusCounts[assignment.status] || 0) + 1;
-        }
+        const activeAssignments = assignmentGroups.get(String(task._id)) || [];
+        const employeeCount = activeAssignments.length;
+        // A submission counts as completed only after admin approval changes the
+        // assignment status to "Completed". Submitted/revision/rejected work does not count.
+        const completedCount = activeAssignments.filter(
+          (assignment: any) => assignment.status === "Completed",
+        ).length;
         return {
           ...sanitizeTask(task),
           createdByUser: users.get(String(task.createdBy)) || null,
-          assignments: taskAssignments,
-          employeeCount: activeAssignments.length,
-          completedCount: statusCounts.Completed,
-          statusCounts,
+          employeeCount,
+          completedCount,
+          progressStatus: employeeCount > 0 && completedCount === employeeCount
+            ? "Completed"
+            : "Incomplete",
         };
       });
 
+      const lastTask: any = tasks[tasks.length - 1];
+      const nextCursor = hasNextPage && lastTask
+        ? encodeListCursor({
+            startDateKey: lastTask.startDateKey,
+            createdAt: new Date(lastTask.created_at).toISOString(),
+            _id: String(lastTask._id),
+          })
+        : null;
+
       return success("Tasks fetched successfully", {
+        dateKey,
         tasks: result,
-        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        pagination: { limit, nextCursor, hasNextPage },
       });
     } catch (error: any) {
       return failure("Unable to fetch tasks", [error.message]);
@@ -786,7 +795,7 @@ export class TaskService {
     }
   }
 
-  async getAdminEmployeeProfile(employeeId: string): Promise<any> {
+  async getAdminEmployeeProfile(employeeId: string, filters: any = {}): Promise<any> {
     try {
       if (!isValidId(employeeId)) return failure("Invalid employee ID");
 
@@ -867,6 +876,22 @@ export class TaskService {
         statusCounts[assignment.status] = (statusCounts[assignment.status] || 0) + 1;
       }
 
+      const profileTaskStatus = String(filters.status || "All").trim();
+      const profileTaskStatuses = ["All", "Today", "Completed", "Upcoming", "Re-assign", "Rejected"];
+      if (!profileTaskStatuses.includes(profileTaskStatus)) {
+        return failure("Unsupported profile task status filter");
+      }
+      const profileTasksResult = await this.listEmployeeTasks(
+        employeeId,
+        { status: profileTaskStatus, cursor: filters.cursor },
+        true,
+        false,
+      );
+      if (profileTasksResult?.status !== 1) return profileTasksResult;
+      const profileTasksPayload = Array.isArray(profileTasksResult.data)
+        ? profileTasksResult.data[0]
+        : profileTasksResult.data;
+
       return success("Employee profile fetched successfully", {
         employee: {
           _id: employee._id,
@@ -896,6 +921,13 @@ export class TaskService {
           employeeCodeAvailable: Boolean(employee.employeeCode),
           districtAvailable: districtNames.length > 0,
         },
+        taskFilter: profileTaskStatus,
+        tasks: profileTasksPayload?.tasks || [],
+        taskPagination: profileTasksPayload?.pagination || {
+          limit: 10,
+          nextCursor: null,
+          hasNextPage: false,
+        },
       });
     } catch (error: any) {
       return failure("Unable to fetch employee profile", [error.message]);
@@ -905,35 +937,49 @@ export class TaskService {
   async listAdminEmployeeTasks(employeeId: string, filters: any = {}): Promise<any> {
     try {
       if (!isValidId(employeeId)) return failure("Invalid employee ID");
-      const employee = await UserSchema.findOne({
-        _id: objectId(employeeId), role: "User", s_delete: { $ne: 1 },
-      }).select("_id name mobile userRole image employeeCode").lean();
-      if (!employee) return failure("Active employee not found");
 
-      const result = await this.listEmployeeTasks(employeeId, filters, true);
+      const employeeExists = await UserSchema.exists({
+        _id: objectId(employeeId), role: "User", s_delete: { $ne: 1 },
+      });
+      if (!employeeExists) return failure("Active employee not found");
+
+      // Employee-tab "View Tasks": calendar-driven list for this employee only.
+      // This endpoint intentionally accepts no status, search, or date-range filters.
+      const dateFilters = {
+        dateKey: filters.dateKey,
+        limit: filters.limit,
+        cursor: filters.cursor,
+      };
+      const result = await this.listEmployeeTasks(employeeId, dateFilters, true, true);
       if (result?.status !== 1) return result;
+
       const payload = Array.isArray(result.data) ? result.data[0] : result.data;
       return success("Employee tasks fetched successfully", {
-        ...payload,
-        status: String(filters.status || "All"),
-        employee: {
-          _id: employee._id,
-          employeeCode: employee.employeeCode || null,
-          name: employee.name,
-          designation: employee.userRole || null,
-          mobile: employee.mobile !== undefined && employee.mobile !== null ? String(employee.mobile) : null,
-          image: employee.image || null,
-        },
+        dateKey: payload?.dateKey || normalizeTaskDateFilter(String(filters.dateKey || currentTaskDateKey())),
+        tasks: payload?.tasks || [],
+        pagination: payload?.pagination || { limit: 10, nextCursor: null, hasNextPage: false },
       });
     } catch (error: any) {
       return failure("Unable to fetch employee tasks", [error.message]);
     }
   }
 
-  async listEmployeeTasks(employeeId: string, filters: any = {}, includeLatestSubmission = false): Promise<any> {
+  async listEmployeeTasks(
+    employeeId: string,
+    filters: any = {},
+    includeLatestSubmission = false,
+    useAssignedDateFilter = false,
+  ): Promise<any> {
     try {
       if (!isValidId(employeeId)) return failure("Invalid employee ID");
-      const limit = 10;
+      const requestedLimit = Number(filters.limit);
+      const limit = useAssignedDateFilter && Number.isFinite(requestedLimit) && requestedLimit > 0
+        ? Math.min(100, Math.floor(requestedLimit))
+        : 10;
+      const selectedDateKey = useAssignedDateFilter
+        ? normalizeTaskDateFilter(String(filters.dateKey || currentTaskDateKey()))
+        : null;
+      if (useAssignedDateFilter && !selectedDateKey) return failure("dateKey must use YYYY-MM-DD format");
       const status = String(filters.status || "All").trim();
       const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"];
       if (!allowedStatuses.includes(status)) return failure("Unsupported task status filter");
@@ -957,30 +1003,39 @@ export class TaskService {
         { $unwind: "$task" },
       ];
       const taskMatch: any = {};
-      const sortDateField = isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey";
-      if (status === "Today") {
+      const sortDateField = isReassignedHistory || useAssignedDateFilter
+        ? "assignedStartDateKey"
+        : "task.startDateKey";
+      if (status === "Today" && !useAssignedDateFilter) {
         const todayKey = currentTaskDateKey();
         taskMatch["task.startDateKey"] = { $lte: todayKey };
         taskMatch["task.endDateKey"] = { $gte: todayKey };
       }
-      if (filters.fromDate) {
-        const fromDateKey = normalizeTaskDateFilter(String(filters.fromDate));
-        if (!fromDateKey) return failure("fromDate must use YYYY-MM-DD format");
-        const existingEndRange = taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] || {};
-        taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] = { ...existingEndRange, $gte: existingEndRange.$gte && existingEndRange.$gte > fromDateKey ? existingEndRange.$gte : fromDateKey };
+      if (useAssignedDateFilter && selectedDateKey) {
+        // The admin employee task screen is date-wise, matching the assignment
+        // period for this employee rather than querying the global task feed.
+        taskMatch.assignedStartDateKey = { $lte: selectedDateKey };
+        taskMatch.assignedEndDateKey = { $gte: selectedDateKey };
+      } else if (!useAssignedDateFilter) {
+        if (filters.fromDate) {
+          const fromDateKey = normalizeTaskDateFilter(String(filters.fromDate));
+          if (!fromDateKey) return failure("fromDate must use YYYY-MM-DD format");
+          const existingEndRange = taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] || {};
+          taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] = { ...existingEndRange, $gte: existingEndRange.$gte && existingEndRange.$gte > fromDateKey ? existingEndRange.$gte : fromDateKey };
+        }
+        if (filters.toDate) {
+          const toDateKey = normalizeTaskDateFilter(String(filters.toDate));
+          if (!toDateKey) return failure("toDate must use YYYY-MM-DD format");
+          const existingStartRange = taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] || {};
+          taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] = { ...existingStartRange, $lte: existingStartRange.$lte && existingStartRange.$lte < toDateKey ? existingStartRange.$lte : toDateKey };
+        }
+        const search = String(filters.search || "").trim();
+        if (search) {
+          const safeRegex = new RegExp(escapeRegex(search), "i");
+          taskMatch.$or = [{ "task.title": safeRegex }, { "task.description": safeRegex }];
+        }
+        if (filters.fromDate && filters.toDate && String(filters.fromDate) > String(filters.toDate)) return failure("fromDate cannot be after toDate");
       }
-      if (filters.toDate) {
-        const toDateKey = normalizeTaskDateFilter(String(filters.toDate));
-        if (!toDateKey) return failure("toDate must use YYYY-MM-DD format");
-        const existingStartRange = taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] || {};
-        taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] = { ...existingStartRange, $lte: existingStartRange.$lte && existingStartRange.$lte < toDateKey ? existingStartRange.$lte : toDateKey };
-      }
-      const search = String(filters.search || "").trim();
-      if (search) {
-        const safeRegex = new RegExp(escapeRegex(search), "i");
-        taskMatch.$or = [{ "task.title": safeRegex }, { "task.description": safeRegex }];
-      }
-      if (filters.fromDate && filters.toDate && String(filters.fromDate) > String(filters.toDate)) return failure("fromDate cannot be after toDate");
       if (Object.keys(taskMatch).length) pipeline.push({ $match: taskMatch });
 
       if (filters.cursor) {
@@ -1041,7 +1096,9 @@ export class TaskService {
       });
       const lastRow: any = selectedRows[selectedRows.length - 1];
       const lastTask = lastRow?.task;
-      const lastSortDate = isReassignedHistory ? lastRow?.assignment?.assignedStartDateKey : lastTask?.startDateKey;
+      const lastSortDate = isReassignedHistory || useAssignedDateFilter
+        ? lastRow?.assignment?.assignedStartDateKey
+        : lastTask?.startDateKey;
       const nextCursor = hasNextPage && lastRow ? encodeListCursor({ sortDate: lastSortDate, createdAt: new Date(lastRow.assignment.created_at).toISOString(), _id: String(lastRow.assignment._id) }) : null;
       return success("Your tasks fetched successfully", { tasks, pagination: { limit, nextCursor, hasNextPage } });
     } catch (error: any) {
@@ -1206,8 +1263,8 @@ export class TaskService {
     try {
       if (!isValidId(assignmentId) || !isValidId(submissionId)) return failure("Invalid assignment or submission ID");
       const normalizedAction = String(action || "").trim().toLowerCase();
-      if (!["approve", "approved", "reject", "rejected", "request_revision"].includes(normalizedAction)) {
-        return failure("Action must be approved, rejected or request_revision");
+      if (!["approve", "approved", "completed", "reject", "rejected", "request_revision"].includes(normalizedAction)) {
+        return failure("Action must be completed/approved, rejected or request_revision");
       }
       const isReject = normalizedAction === "reject" || normalizedAction === "rejected";
       const isRevisionRequest = normalizedAction === "request_revision";
@@ -1231,6 +1288,8 @@ export class TaskService {
       });
       if (!submission || submission.status !== "Submitted") return failure("Submission not found or already reviewed");
 
+      // A user submission remains Submitted until the admin approves it.
+      // Only the admin's approved/completed review action moves the assignment to Completed.
       const nextAssignmentStatus = isReject
         ? "Rejected"
         : isRevisionRequest
