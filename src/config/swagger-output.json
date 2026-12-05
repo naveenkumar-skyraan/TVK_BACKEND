@@ -2220,7 +2220,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List one selected employee’s tasks for a calendar date",
+        "summary": "List one selected employee’s tasks for a required calendar date",
         "parameters": [
           {
             "name": "body",
@@ -2229,7 +2229,8 @@
             "schema": {
               "type": "object",
               "required": [
-                "employeeId"
+                "employeeId",
+                "dateKey"
               ],
               "properties": {
                 "employeeId": {
@@ -2239,7 +2240,7 @@
                 "dateKey": {
                   "type": "string",
                   "example": "2026-12-05",
-                  "description": "Selected calendar date in IST (YYYY-MM-DD). Defaults to today."
+                  "description": "Required selected calendar date in IST (YYYY-MM-DD). No default date is applied."
                 },
                 "limit": {
                   "type": "integer",
@@ -2294,7 +2295,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns only the selected employee’s task assignments that cover the selected calendar date. This is the Employee tab View Tasks screen. It has no status, search or date-range filters. Pass nextCursor unchanged to load the next page."
+        "description": "Returns only the selected employee’s task assignments covering the supplied calendar date. dateKey is required. This endpoint does not accept status, search, fromDate or toDate filters. Pass pagination.nextCursor unchanged to load the next page."
       }
     },
     "/task/admin/tasks": {
@@ -2432,14 +2433,14 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List tasks for the selected calendar date with cursor pagination",
+        "summary": "List tasks for a required selected calendar date with cursor pagination",
         "parameters": [
           {
             "name": "dateKey",
             "in": "query",
-            "required": false,
+            "required": true,
             "type": "string",
-            "description": "Selected calendar date in IST (YYYY-MM-DD). Defaults to today. Tasks spanning this date are returned.",
+            "description": "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied.",
             "example": "2026-12-05"
           },
           {
@@ -2504,7 +2505,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns task details and an overall Completed/Incomplete progress summary for the selected date. This screen has no status or search filters."
+        "description": "Returns all tasks covering the supplied calendar date with Completed/Incomplete progress. dateKey is required; the backend does not default to today. This screen has no status or search filters."
       }
     },
     "/task/admin/tasks/{taskId}": {

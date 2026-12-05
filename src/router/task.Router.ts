@@ -82,7 +82,7 @@ taskRouter.get(
   /* #swagger.tags = ['Task Admin'] */
   /* #swagger.summary = 'List tasks for the selected calendar date with cursor pagination' */
   /* #swagger.description = 'Returns task details and an overall Completed/Incomplete progress summary for the selected date. This screen has no status or search filters.' */
-  /* #swagger.parameters['dateKey'] = { in: 'query', required: false, type: 'string', description: 'Selected calendar date in IST (YYYY-MM-DD). Defaults to today. Tasks spanning this date are returned.' } */
+  /* #swagger.parameters['dateKey'] = { in: 'query', required: true, type: 'string', description: 'Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned.' } */
   /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', description: 'Opaque cursor returned by the previous response.' } */
   /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', description: 'Number of tasks per page; defaults to 20.' } */
   /* #swagger.security = [{ "BearerAuth": [] }] */

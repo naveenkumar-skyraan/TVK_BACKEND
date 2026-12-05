@@ -351,10 +351,10 @@ export class TaskService {
 
       // The admin calendar selects one IST date. A task is visible on every
       // date between its start and end date, inclusive.
-      const dateKey = filters.dateKey === undefined || filters.dateKey === null || filters.dateKey === ""
-        ? currentTaskDateKey()
-        : normalizeTaskDateFilter(String(filters.dateKey));
-      if (!dateKey) return failure("dateKey must use YYYY-MM-DD format");
+      // The calendar-selected date must come from the client. Do not silently
+      // substitute today's date when the client omits dateKey.
+      const dateKey = normalizeTaskDateFilter(filters.dateKey);
+      if (!dateKey) return failure("dateKey is required and must use YYYY-MM-DD format");
 
       const limit = Math.min(100, Math.max(1, Number(filters.limit) || 20));
       const query: any = {
@@ -944,9 +944,13 @@ export class TaskService {
       if (!employeeExists) return failure("Active employee not found");
 
       // Employee-tab "View Tasks": calendar-driven list for this employee only.
+      // A selected dateKey is mandatory; never silently replace a missing selection with today.
       // This endpoint intentionally accepts no status, search, or date-range filters.
+      const dateKey = normalizeTaskDateFilter(filters.dateKey);
+      if (!dateKey) return failure("dateKey is required and must use YYYY-MM-DD format");
+
       const dateFilters = {
-        dateKey: filters.dateKey,
+        dateKey,
         limit: filters.limit,
         cursor: filters.cursor,
       };
@@ -955,7 +959,7 @@ export class TaskService {
 
       const payload = Array.isArray(result.data) ? result.data[0] : result.data;
       return success("Employee tasks fetched successfully", {
-        dateKey: payload?.dateKey || normalizeTaskDateFilter(String(filters.dateKey || currentTaskDateKey())),
+        dateKey,
         tasks: payload?.tasks || [],
         pagination: payload?.pagination || { limit: 10, nextCursor: null, hasNextPage: false },
       });
@@ -977,7 +981,7 @@ export class TaskService {
         ? Math.min(100, Math.floor(requestedLimit))
         : 10;
       const selectedDateKey = useAssignedDateFilter
-        ? normalizeTaskDateFilter(String(filters.dateKey || currentTaskDateKey()))
+        ? normalizeTaskDateFilter(filters.dateKey)
         : null;
       if (useAssignedDateFilter && !selectedDateKey) return failure("dateKey must use YYYY-MM-DD format");
       const status = String(filters.status || "All").trim();

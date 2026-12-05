@@ -355,7 +355,7 @@ async function generateSwagger() {
     "Search employee name, mobile, designation or employeeCode. Send the returned nextCursor unchanged to load the next 10 employees.",
   );
   setBodySchema(
-    "/task/admin/users/tasks",
+    "/task/admin/users/profile",
     "post",
     {
       type: "object",
@@ -364,18 +364,42 @@ async function generateSwagger() {
         employeeId: { type: "string", example: "64f000000000000000000001" },
         status: {
           type: "string",
-          enum: ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"],
+          enum: ["All", "Today", "Completed", "Upcoming", "Re-assign", "Rejected"],
           example: "All",
-          description: "Filter the selected employee's assignments by status. Defaults to All.",
+          description: "Profile-page task dropdown filter. Defaults to All.",
         },
-        search: { type: "string", example: "", description: "Optional task title or description search." },
-        fromDate: { type: "string", example: "2026-12-01", description: "Optional inclusive start of the date range (YYYY-MM-DD)." },
-        toDate: { type: "string", example: "2026-12-31", description: "Optional inclusive end of the date range (YYYY-MM-DD)." },
-        cursor: { type: "string", nullable: true, example: null, description: "Pass nextCursor from the previous response to fetch the next page." },
+        cursor: { type: "string", nullable: true, example: null, description: "Pass taskPagination.nextCursor unchanged to fetch the next page." },
       },
     },
-    "Employee profile-page task list. Filters apply only to the employeeId supplied. Omit filters to retrieve all of that employee's tasks. Cursor pagination returns 10 tasks per page; send nextCursor unchanged for the next page.",
+    "Returns the employee profile, aggregate task summary and the profile-page task list filtered by the selected status. This screen has no calendar, search or date-range filters.",
   );
+  setBodySchema(
+    "/task/admin/users/tasks",
+    "post",
+    {
+      type: "object",
+      required: ["employeeId", "dateKey"],
+      properties: {
+        employeeId: { type: "string", example: "64f000000000000000000001" },
+        dateKey: { type: "string", example: "2026-12-05", description: "Required selected calendar date in IST (YYYY-MM-DD). No default date is applied." },
+        limit: { type: "integer", example: 10, description: "Number of tasks per page; defaults to 10." },
+        cursor: { type: "string", nullable: true, example: null, description: "Pass pagination.nextCursor unchanged to fetch the next page." },
+      },
+    },
+    "Returns only the selected employee's tasks covering the supplied calendar date. No status, search or date-range filters are accepted. Cursor pagination returns 10 tasks per page.",
+  );
+  // Calendar-driven task lists require the exact date selected by mobile.
+  // Never document or implement an implicit "today" fallback.
+  const adminTaskList = generated.paths?.["/task/admin/tasks"]?.get;
+  const adminTaskDateParameter = (adminTaskList?.parameters || []).find(
+    (parameter: any) => parameter?.in === "query" && parameter?.name === "dateKey",
+  );
+  if (adminTaskDateParameter) {
+    adminTaskDateParameter.required = true;
+    adminTaskDateParameter.description =
+      "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied.";
+  }
+
   setBodySchema(
     "/people-issues/member-search",
     "post",
