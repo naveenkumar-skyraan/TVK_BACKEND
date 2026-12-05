@@ -2198,9 +2198,6 @@
             "required": true,
             "schema": {
               "type": "object",
-              "required": [
-                "employeeId"
-              ],
               "properties": {
                 "employeeId": {
                   "type": "string",
@@ -2512,7 +2509,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get task details, assignments and submission status for admin",
+        "summary": "Get complete task details, current employee selection, assignment history, documents and status counts for the admin detail/edit page",
         "parameters": [
           {
             "name": "taskId",
@@ -2533,7 +2530,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Task, assignment roster and status counts.",
+            "description": "Returns task fields and document URLs for the edit form, assignmentConfig for the selected primary/additional employees, and assignments for employee details, status and transfer history.",
             "schema": {
               "type": "object",
               "example": {
@@ -2544,8 +2541,58 @@
                     "_id": "64f000000000000000000010",
                     "title": "Repair damaged road",
                     "description": "Inspect and repair the damaged road.",
-                    "documents": [],
-                    "assignments": [],
+                    "startDate": "2026-12-04T00:00:00.000Z",
+                    "endDate": "2026-12-12T00:00:00.000Z",
+                    "startDateKey": "2026-12-04",
+                    "endDateKey": "2026-12-12",
+                    "documents": [
+                      {
+                        "_id": "64f000000000000000000040",
+                        "originalName": "site-photo.pdf",
+                        "mimeType": "application/pdf",
+                        "size": 96000,
+                        "previewUrl": "https://your-domain.com/backend/task/documents/64f000000000000000000040"
+                      }
+                    ],
+                    "createdByUser": {
+                      "_id": "64f000000000000000000005",
+                      "name": "Admin User",
+                      "role": "Admin"
+                    },
+                    "assignmentConfig": {
+                      "primaryEmployeeId": "64f000000000000000000001",
+                      "additionalEmployeeIds": [
+                        "64f000000000000000000002"
+                      ]
+                    },
+                    "assignments": [
+                      {
+                        "_id": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "assignmentType": "Primary",
+                        "status": "In Progress",
+                        "isActive": true,
+                        "employee": {
+                          "_id": "64f000000000000000000001",
+                          "name": "Arun Kumar",
+                          "employeeCode": "TVK001",
+                          "userRole": "Volunteer"
+                        }
+                      },
+                      {
+                        "_id": "64f000000000000000000021",
+                        "employeeId": "64f000000000000000000002",
+                        "assignmentType": "Additional",
+                        "status": "Completed",
+                        "isActive": true,
+                        "employee": {
+                          "_id": "64f000000000000000000002",
+                          "name": "Karthi S",
+                          "employeeCode": "TVK003",
+                          "userRole": "Volunteer"
+                        }
+                      }
+                    ],
                     "employeeCount": 2,
                     "completedCount": 1,
                     "statusCounts": {
@@ -2571,7 +2618,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Update task details, dates and/or attach more original documents; date changes sync active assignment snapshots",
+        "summary": "Update task details and optionally replace the required Primary plus optional Additional employee roster",
         "consumes": [
           "multipart/form-data"
         ],
@@ -2612,6 +2659,22 @@
             "example": "2026-12-12"
           },
           {
+            "name": "primaryEmployeeId",
+            "in": "formData",
+            "type": "string",
+            "required": false,
+            "description": "Required when changing the assignment roster. Do not send additionalEmployeeIds without this field. Omit both employee fields to keep the current roster.",
+            "example": "64f000000000000000000001"
+          },
+          {
+            "name": "additionalEmployeeIds",
+            "in": "formData",
+            "type": "string",
+            "required": false,
+            "description": "Optional JSON array of Additional employee IDs. Send [] for a Primary-only assignment. This field cannot be sent without primaryEmployeeId.",
+            "example": "[\"64f000000000000000000002\",\"64f000000000000000000003\"]"
+          },
+          {
             "name": "documents",
             "in": "formData",
             "type": "array",
@@ -2620,7 +2683,7 @@
               "type": "file"
             },
             "collectionFormat": "multi",
-            "description": "Optional additional original task documents. Repeat this field for each PDF, JPEG or PNG file."
+            "description": "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained."
           }
         ],
         "responses": {
@@ -2637,7 +2700,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Updated task data and its stored original documents.",
+            "description": "Updated task fields and, when primaryEmployeeId is supplied, the full primary/additional assignment roster. Removed employees remain in history with transfer restrictions.",
             "schema": {
               "type": "object",
               "example": {
@@ -2648,349 +2711,14 @@
                     "_id": "64f000000000000000000010",
                     "title": "Updated task title",
                     "description": "Updated description.",
-                    "documents": []
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/task/admin/tasks/{taskId}/reassign": {
-      "put": {
-        "tags": [
-          "Task Admin"
-        ],
-        "summary": "Reassign a task by changing dates, primary employee and additional employees",
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "example": "64f000000000000000000010"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "required": {
-                  "type": "array",
-                  "example": [
-                    "startDate",
-                    "endDate",
-                    "primaryEmployeeId",
-                    "additionalEmployeeIds"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "startDate": {
-                  "type": "string",
-                  "example": "2026-12-04"
-                },
-                "endDate": {
-                  "type": "string",
-                  "example": "2026-12-12"
-                },
-                "primaryEmployeeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "additionalEmployeeIds": {
-                  "type": "array",
-                  "example": [
-                    "64f000000000000000000002",
-                    "64f000000000000000000003"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task assignment roster and dates updated. Removed employees are retained as Reassigned history and receive in-app transfer notifications.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Task reassigned successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "task": {
-                            "type": "object",
-                            "properties": {
-                              "_id": {
-                                "type": "string",
-                                "example": "64f000000000000000000010"
-                              },
-                              "title": {
-                                "type": "string",
-                                "example": "Repair damaged road"
-                              },
-                              "startDateKey": {
-                                "type": "string",
-                                "example": "2026-12-04"
-                              },
-                              "endDateKey": {
-                                "type": "string",
-                                "example": "2026-12-12"
-                              }
-                            }
-                          },
-                          "assignments": {
-                            "type": "array",
-                            "example": [],
-                            "items": {}
-                          },
-                          "reassignedEmployees": {
-                            "type": "array",
-                            "example": [],
-                            "items": {}
-                          },
-                          "newAssignments": {
-                            "type": "array",
-                            "example": [],
-                            "items": {}
-                          },
-                          "notificationsCreated": {
-                            "type": "number",
-                            "example": 1
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid task, dates, employee IDs or assignment selection."
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "Active admin access is required."
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/task/admin/tasks/{taskId}/assignments": {
-      "post": {
-        "tags": [
-          "Task Admin"
-        ],
-        "summary": "Assign an existing task to additional users",
-        "parameters": [
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "example": "64f000000000000000000010"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "employeeIds": {
-                  "type": "array",
-                  "example": [
-                    "64f000000000000000000002",
-                    "64f000000000000000000003"
-                  ],
-                  "items": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
-          "200": {
-            "description": "Employees assigned successfully.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Employees assigned successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "_id": {
-                            "type": "string",
-                            "example": "64f000000000000000000011"
-                          },
-                          "taskId": {
-                            "type": "string",
-                            "example": "64f000000000000000000020"
-                          },
-                          "employeeId": {
-                            "type": "string",
-                            "example": "64f000000000000000000002"
-                          },
-                          "assignmentType": {
-                            "type": "string",
-                            "example": "Additional"
-                          },
-                          "status": {
-                            "type": "string",
-                            "example": "In Progress"
-                          },
-                          "isActive": {
-                            "type": "boolean",
-                            "example": true
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/task/admin/assignments/{assignmentId}/reassign": {
-      "put": {
-        "tags": [
-          "Task Admin"
-        ],
-        "summary": "Send a submitted task back to the same employee for revision",
-        "parameters": [
-          {
-            "name": "assignmentId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "example": "64f000000000000000000020"
-          },
-          {
-            "name": "body",
-            "in": "body",
-            "required": false,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "revisionReason": {
-                  "type": "string",
-                  "example": "Please attach a clearer photograph."
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
-          "200": {
-            "description": "The latest submitted work is returned to the same employee for revision.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Task sent back to the same employee for revision",
-                "data": [
-                  {
-                    "assignment": {
-                      "_id": "64f000000000000000000020",
-                      "status": "In Progress",
-                      "isActive": true
-                    },
-                    "submission": {
-                      "_id": "64f000000000000000000030",
-                      "status": "Revision Requested",
-                      "revisionReason": "Please attach a clearer photograph."
+                    "startDateKey": "2026-12-04",
+                    "endDateKey": "2026-12-12",
+                    "documents": [],
+                    "assignmentUpdate": {
+                      "assignments": [],
+                      "reassignedEmployees": [],
+                      "newAssignments": [],
+                      "notificationsCreated": 1
                     }
                   }
                 ]
@@ -3071,7 +2799,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Approve or reject the latest user task submission",
+        "summary": "Approve, reject or request revision for the latest user task submission",
         "parameters": [
           {
             "name": "assignmentId",
@@ -3086,10 +2814,10 @@
             "required": true,
             "schema": {
               "type": "object",
-              "required": [
-                "submissionId",
-                "action"
-              ],
+              "example": {
+                "submissionId": "64f000000000000000000030",
+                "action": "approved"
+              },
               "properties": {
                 "submissionId": {
                   "type": "string",
@@ -3098,18 +2826,26 @@
                 "action": {
                   "type": "string",
                   "enum": [
-                    "approve",
-                    "reject"
+                    "approved",
+                    "rejected",
+                    "request_revision"
                   ],
-                  "example": "reject"
+                  "example": "approved",
+                  "description": "Use approved to approve, rejected to reject, or request_revision to send the work back to the same employee."
                 },
                 "rejectionReason": {
                   "type": "string",
+                  "description": "Send only when action is rejected. Required for rejection.",
                   "example": "The submitted proof is unclear."
+                },
+                "revisionReason": {
+                  "type": "string",
+                  "description": "Send only when action is request_revision. Required for revision requests.",
+                  "example": "Please attach a clearer photograph."
                 }
               }
             },
-            "description": "submissionId and action are required. rejectionReason is required only when action is reject."
+            "description": "For approved, send only submissionId and action. For rejected, also send rejectionReason. For request_revision, also send revisionReason."
           }
         ],
         "responses": {
@@ -3123,7 +2859,7 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "The latest submission is approved or rejected; rejection requires a reason.",
+            "description": "The latest submission can be approved, rejected or returned to the same employee for revision.",
             "schema": {
               "type": "object",
               "example": {
@@ -3138,8 +2874,7 @@
                     },
                     "submission": {
                       "_id": "64f000000000000000000030",
-                      "status": "Approved",
-                      "rejectionReason": ""
+                      "status": "Approved"
                     }
                   }
                 ]
@@ -3151,7 +2886,8 @@
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Action values and request fields:\n- approved: approve the submission. Send submissionId and action only.\n- rejected: reject the submission. Send submissionId, action and rejectionReason.\n- request_revision: return the work to the same employee for correction. Send submissionId, action and revisionReason."
       }
     },
     "/task/user/tasks": {

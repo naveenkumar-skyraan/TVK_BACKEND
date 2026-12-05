@@ -460,6 +460,8 @@ export class TaskService {
         employee: users.get(String(assignment.employeeId)) || null,
       }));
       const activeAssignments = enrichedAssignments.filter((item: any) => item.isActive === true);
+      const primaryAssignment = activeAssignments.find((item: any) => item.assignmentType === "Primary") || null;
+      const additionalAssignments = activeAssignments.filter((item: any) => item.assignmentType === "Additional");
       const statusCounts: Record<string, number> = {
         Upcoming: 0,
         "In Progress": 0,
@@ -474,6 +476,10 @@ export class TaskService {
       return success("Task details fetched successfully", {
         ...sanitizeTask(task),
         createdByUser: users.get(String(task.createdBy)) || null,
+        assignmentConfig: {
+          primaryEmployeeId: primaryAssignment ? String(primaryAssignment.employeeId) : null,
+          additionalEmployeeIds: additionalAssignments.map((item: any) => String(item.employeeId)),
+        },
         assignments: enrichedAssignments,
         employeeCount: activeAssignments.length,
         completedCount: statusCounts.Completed,
@@ -484,7 +490,169 @@ export class TaskService {
     }
   }
 
-  async updateTask(taskId: string, data: any, adminId: string, files: Express.Multer.File[] = []): Promise<any> {
+  private async syncTaskRoster(
+    taskId: string,
+    primaryEmployeeId: string,
+    additionalEmployeeIds: string[],
+    adminId: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<any> {
+    const requestedEmployeeIds = [primaryEmployeeId, ...additionalEmployeeIds];
+    const startDateKey = taskDateToIstDateKey(startDate);
+    const endDateKey = taskDateToIstDateKey(endDate);
+    const nextActiveStatus = hasTaskStarted(startDate) ? "In Progress" : "Upcoming";
+    const reassignedAt = new Date();
+
+    const currentAssignments = await TaskAssignmentModel.find({
+      taskId: objectId(taskId),
+      isActive: true,
+    }).lean();
+    const currentByEmployee = new Map(
+      currentAssignments.map((assignment: any) => [String(assignment.employeeId), assignment]),
+    );
+    const requestedSet = new Set(requestedEmployeeIds);
+    const removedAssignments = currentAssignments.filter(
+      (assignment: any) => !requestedSet.has(String(assignment.employeeId)),
+    );
+    const retainedAssignments = currentAssignments.filter(
+      (assignment: any) => requestedSet.has(String(assignment.employeeId)),
+    );
+    const newEmployeeIds = requestedEmployeeIds.filter(
+      (employeeId) => !currentByEmployee.has(employeeId),
+    );
+
+    // Removed employees retain a history record but lose access to the active task.
+    for (const assignment of removedAssignments as any[]) {
+      const oldStartDate = assignment.assignedStartDate || startDate;
+      const oldEndDate = assignment.assignedEndDate || endDate;
+      await TaskAssignmentModel.updateOne(
+        { _id: assignment._id, isActive: true },
+        {
+          $set: {
+            isActive: false,
+            status: "Reassigned",
+            statusBeforeReassignment: assignment.status,
+            assignedStartDate: oldStartDate,
+            assignedEndDate: oldEndDate,
+            assignedStartDateKey: assignment.assignedStartDateKey || taskDateToIstDateKey(oldStartDate),
+            assignedEndDateKey: assignment.assignedEndDateKey || taskDateToIstDateKey(oldEndDate),
+            reassignedAt,
+            reassignedBy: objectId(adminId),
+            reassignmentMessage: TASK_TRANSFERRED_MESSAGE,
+          },
+        },
+      );
+    }
+
+    // Demote the current primary before promoting the selected primary.
+    await TaskAssignmentModel.updateMany(
+      { taskId: objectId(taskId), isActive: true },
+      { $set: { assignmentType: "Additional" } },
+    );
+
+    for (const assignment of retainedAssignments as any[]) {
+      const shouldResetStatus = ["Upcoming", "In Progress"].includes(assignment.status);
+      await TaskAssignmentModel.updateOne(
+        { _id: assignment._id, isActive: true },
+        {
+          $set: {
+            assignmentType: "Additional",
+            assignedStartDate: startDate,
+            assignedEndDate: endDate,
+            assignedStartDateKey: startDateKey,
+            assignedEndDateKey: endDateKey,
+            ...(shouldResetStatus ? { status: nextActiveStatus } : {}),
+          },
+        },
+      );
+    }
+
+    const createdAssignments = newEmployeeIds.length
+      ? await TaskAssignmentModel.insertMany(
+          newEmployeeIds.map((employeeId) => ({
+            taskId: objectId(taskId),
+            employeeId: objectId(employeeId),
+            assignmentType: "Additional",
+            assignedBy: objectId(adminId),
+            status: nextActiveStatus,
+            assignedStartDate: startDate,
+            assignedEndDate: endDate,
+            assignedStartDateKey: startDateKey,
+            assignedEndDateKey: endDateKey,
+          })),
+        )
+      : [];
+
+    const primaryAssignment = await TaskAssignmentModel.findOneAndUpdate(
+      {
+        taskId: objectId(taskId),
+        employeeId: objectId(primaryEmployeeId),
+        isActive: true,
+      },
+      { $set: { assignmentType: "Primary" } },
+      { new: true },
+    );
+    if (!primaryAssignment) {
+      throw new Error("Unable to set the selected primary employee for this task");
+    }
+
+    let notificationsCreated = 0;
+    let notificationWarning: string | undefined;
+    if (removedAssignments.length) {
+      try {
+        await TaskNotificationModel.insertMany(
+          (removedAssignments as any[]).map((assignment: any) => ({
+            recipientId: assignment.employeeId,
+            taskId: objectId(taskId),
+            assignmentId: assignment._id,
+            type: "TASK_TRANSFERRED",
+            title: "Task transferred",
+            message: TASK_TRANSFERRED_MESSAGE,
+            metadata: {},
+          })),
+        );
+        notificationsCreated = removedAssignments.length;
+      } catch (_notificationError) {
+        notificationWarning =
+          "Task changes were saved, but one or more in-app transfer notifications could not be created";
+      }
+    }
+
+    const finalAssignments = await TaskAssignmentModel.find({ taskId: objectId(taskId) })
+      .sort({ created_at: 1 })
+      .lean();
+    const users = await getUsersByIds(
+      finalAssignments.map((item: any) => item.employeeId),
+    );
+
+    return {
+      assignments: finalAssignments.map((assignment: any) => ({
+        ...assignment,
+        employee: users.get(String(assignment.employeeId)) || null,
+      })),
+      reassignedEmployees: removedAssignments.map((assignment: any) => ({
+        assignmentId: assignment._id,
+        employeeId: assignment.employeeId,
+        employee: users.get(String(assignment.employeeId)) || null,
+        status: "Reassigned",
+        isActive: false,
+      })),
+      newAssignments: createdAssignments.map((assignment: any) => ({
+        ...assignment.toObject(),
+        employee: users.get(String(assignment.employeeId)) || null,
+      })),
+      notificationsCreated,
+      ...(notificationWarning ? { notificationWarning } : {}),
+    };
+  }
+
+  async updateTask(
+    taskId: string,
+    data: any,
+    adminId: string,
+    files: Express.Multer.File[] = [],
+  ): Promise<any> {
     let taskSaved = false;
     try {
       if (!isValidId(taskId)) return failure("Invalid task ID");
@@ -494,12 +662,16 @@ export class TaskService {
       const updates: any = {};
       if (data.title !== undefined) {
         const title = String(data.title).trim();
-        if (!title || title.length > 200) return failure("Task title is required and must not exceed 200 characters");
+        if (!title || title.length > 200) {
+          return failure("Task title is required and must not exceed 200 characters");
+        }
         updates.title = title;
       }
       if (data.description !== undefined) {
         const description = String(data.description).trim();
-        if (!description || description.length > 10000) return failure("Task description is required and must not exceed 10000 characters");
+        if (!description || description.length > 10000) {
+          return failure("Task description is required and must not exceed 10000 characters");
+        }
         updates.description = description;
       }
       if (data.startDate !== undefined) {
@@ -512,12 +684,46 @@ export class TaskService {
         if (Number.isNaN(value.getTime())) return failure("Invalid end date");
         updates.endDate = value;
       }
+
       const nextStart = updates.startDate || task.startDate;
       const nextEnd = updates.endDate || task.endDate;
       if (nextEnd < nextStart) return failure("End date cannot be before start date");
       updates.startDateKey = taskDateToIstDateKey(nextStart);
       updates.endDateKey = taskDateToIstDateKey(nextEnd);
-      const assignmentDatesChanged = data.startDate !== undefined || data.endDate !== undefined;
+
+      const assignmentDatesChanged =
+        data.startDate !== undefined || data.endDate !== undefined;
+      const primaryEmployeeProvided =
+        Object.prototype.hasOwnProperty.call(data, "primaryEmployeeId");
+      const additionalEmployeesProvided =
+        Object.prototype.hasOwnProperty.call(data, "additionalEmployeeIds");
+
+      if (additionalEmployeesProvided && !primaryEmployeeProvided) {
+        return failure(
+          "primaryEmployeeId is required when updating the task assignment roster",
+        );
+      }
+
+      let primaryEmployeeId = "";
+      let additionalEmployeeIds: string[] = [];
+      const rosterUpdateRequested = primaryEmployeeProvided;
+      if (rosterUpdateRequested) {
+        primaryEmployeeId = String(data.primaryEmployeeId || "").trim();
+        if (!primaryEmployeeId) {
+          return failure("Primary employee is required when updating task assignments");
+        }
+        // Match task creation: an omitted/empty additional list means no additional employees.
+        additionalEmployeeIds = parseIdArray(data.additionalEmployeeIds);
+        const requestedEmployeeIds = [primaryEmployeeId, ...additionalEmployeeIds];
+        if (new Set(requestedEmployeeIds).size !== requestedEmployeeIds.length) {
+          return failure("The same employee cannot be selected more than once");
+        }
+        try {
+          await getActiveEmployees(requestedEmployeeIds);
+        } catch (error: any) {
+          return failure(error.message || "One or more selected employees are unavailable");
+        }
+      }
 
       if (files.length) {
         task.documents.push(...mapUploadedFiles(files, adminId));
@@ -526,12 +732,23 @@ export class TaskService {
       await task.save();
       taskSaved = true;
 
-      // Keep every active assignment's date snapshot aligned with the task.
-      // Otherwise, a later reassignment could preserve a stale date range in
-      // the removed employee's History card. Completed/submitted/rejected
-      // statuses remain unchanged; only Upcoming/In Progress are recalculated.
+      let assignmentUpdate: any;
       let assignmentSyncWarning: string | undefined;
-      if (assignmentDatesChanged) {
+      if (rosterUpdateRequested) {
+        try {
+          assignmentUpdate = await this.syncTaskRoster(
+            taskId,
+            primaryEmployeeId,
+            additionalEmployeeIds,
+            adminId,
+            nextStart,
+            nextEnd,
+          );
+        } catch (_assignmentSyncError) {
+          assignmentSyncWarning =
+            "Task details were saved, but the assignment roster could not be fully synchronized. Fetch the task details and retry the roster update.";
+        }
+      } else if (assignmentDatesChanged) {
         try {
           await TaskAssignmentModel.updateMany(
             { taskId: objectId(taskId), isActive: true },
@@ -542,7 +759,7 @@ export class TaskService {
                 assignedStartDateKey: updates.startDateKey,
                 assignedEndDateKey: updates.endDateKey,
               },
-            }
+            },
           );
           await TaskAssignmentModel.updateMany(
             {
@@ -550,311 +767,22 @@ export class TaskService {
               isActive: true,
               status: { $in: ["Upcoming", "In Progress"] },
             },
-            { $set: { status: hasTaskStarted(nextStart) ? "In Progress" : "Upcoming" } }
+            { $set: { status: hasTaskStarted(nextStart) ? "In Progress" : "Upcoming" } },
           );
         } catch (_assignmentSyncError) {
-          // The task has been persisted, so return its success response and a
-          // retryable warning rather than asking the controller to delete files
-          // now referenced by the saved task.
-          assignmentSyncWarning = "Task details were saved, but active assignment dates could not be synchronized. Retry the same date update.";
+          assignmentSyncWarning =
+            "Task details were saved, but active assignment dates could not be synchronized. Retry the same date update.";
         }
       }
+
       return success("Task updated successfully", {
         ...sanitizeTask(task),
+        ...(assignmentUpdate ? { assignmentUpdate } : {}),
         ...(assignmentSyncWarning ? { assignmentSyncWarning } : {}),
       });
     } catch (error: any) {
-      // Once the task has been saved, uploaded files are referenced by the
-      // task record and must not be deleted even if assignment sync fails.
       if (!taskSaved) removeUploadedFiles(files);
       return failure("Unable to update task", [error.message]);
-    }
-  }
-
-  async addAssignments(taskId: string, employeeIdsInput: any, adminId: string): Promise<any> {
-    try {
-      if (!isValidId(taskId)) return failure("Invalid task ID");
-      const task = await TaskModel.findById(taskId);
-      if (!task) return failure("Task not found");
-
-      const employeeIds = parseIdArray(employeeIdsInput);
-      if (!employeeIds.length) return failure("At least one employee ID is required");
-      if (new Set(employeeIds).size !== employeeIds.length) return failure("Duplicate employee IDs are not allowed");
-      await getActiveEmployees(employeeIds);
-
-      const existing = await TaskAssignmentModel.find({
-        taskId: objectId(taskId),
-        employeeId: { $in: employeeIds.map(objectId) },
-        isActive: true,
-      }).select("employeeId").lean();
-      if (existing.length) return failure("One or more employees are already assigned to this task");
-
-      const hasPrimary = await TaskAssignmentModel.exists({ taskId: objectId(taskId), assignmentType: "Primary", isActive: true });
-      const startStatus = hasTaskStarted(task.startDate) ? "In Progress" : "Upcoming";
-      const assignments = await TaskAssignmentModel.insertMany(employeeIds.map((employeeId, index) => ({
-        taskId: objectId(taskId),
-        employeeId: objectId(employeeId),
-        assignmentType: !hasPrimary && index === 0 ? "Primary" : "Additional",
-        assignedBy: objectId(adminId),
-        status: startStatus,
-        assignedStartDate: task.startDate,
-        assignedEndDate: task.endDate,
-        assignedStartDateKey: task.startDateKey,
-        assignedEndDateKey: task.endDateKey,
-      })));
-
-      return success("Employees assigned successfully", assignments);
-    } catch (error: any) {
-      return failure("Unable to assign employees", [error.message]);
-    }
-  }
-
-  async reassignTask(taskId: string, data: any, adminId: string): Promise<any> {
-    try {
-      if (!isValidId(taskId)) return failure("Invalid task ID");
-      const task = await TaskModel.findById(taskId);
-      if (!task) return failure("Task not found");
-
-      if (!data.startDate || !data.endDate || !String(data.primaryEmployeeId || "").trim()) {
-        return failure("Start date, end date and primary employee are required for task reassignment");
-      }
-      if (!Array.isArray(data.additionalEmployeeIds)) {
-        return failure("additionalEmployeeIds must be an array. Send an empty array when no additional employees are selected");
-      }
-      const startDateKeyInput = normalizeTaskDateFilter(String(data.startDate));
-      const endDateKeyInput = normalizeTaskDateFilter(String(data.endDate));
-      if (!startDateKeyInput || !endDateKeyInput) {
-        return failure("Start date and end date must use the YYYY-MM-DD format");
-      }
-      const nextStartDate = new Date(`${startDateKeyInput}T00:00:00.000Z`);
-      const nextEndDate = new Date(`${endDateKeyInput}T00:00:00.000Z`);
-      if (nextEndDate < nextStartDate) {
-        return failure("End date cannot be before start date");
-      }
-
-      const primaryEmployeeId = String(data.primaryEmployeeId).trim();
-      const additionalEmployeeIds = parseIdArray(data.additionalEmployeeIds);
-      const requestedEmployeeIds = [primaryEmployeeId, ...additionalEmployeeIds];
-      if (new Set(requestedEmployeeIds).size !== requestedEmployeeIds.length) {
-        return failure("The same employee cannot be selected more than once");
-      }
-
-      await getActiveEmployees(requestedEmployeeIds);
-      const currentAssignments = await TaskAssignmentModel.find({
-        taskId: objectId(taskId),
-        isActive: true,
-      }).lean();
-      const currentByEmployee = new Map(currentAssignments.map((assignment: any) => [String(assignment.employeeId), assignment]));
-      const requestedSet = new Set(requestedEmployeeIds);
-      const removedAssignments = currentAssignments.filter((assignment: any) => !requestedSet.has(String(assignment.employeeId)));
-      const retainedAssignments = currentAssignments.filter((assignment: any) => requestedSet.has(String(assignment.employeeId)));
-      const newEmployeeIds = requestedEmployeeIds.filter((employeeId) => !currentByEmployee.has(employeeId));
-
-      const nextStartDateKey = taskDateToIstDateKey(nextStartDate);
-      const nextEndDateKey = taskDateToIstDateKey(nextEndDate);
-      const nextActiveStatus = hasTaskStarted(nextStartDate) ? "In Progress" : "Upcoming";
-      const reassignedAt = new Date();
-      // Retain old records for history. Removed employees become inactive and
-      // cannot submit because submission still requires isActive=true.
-      for (const assignment of removedAssignments as any[]) {
-        const oldStartDate = assignment.assignedStartDate || task.startDate;
-        const oldEndDate = assignment.assignedEndDate || task.endDate;
-        await TaskAssignmentModel.updateOne(
-          { _id: assignment._id, isActive: true },
-          {
-            $set: {
-              isActive: false,
-              status: "Reassigned",
-              statusBeforeReassignment: assignment.status,
-              assignedStartDate: oldStartDate,
-              assignedEndDate: oldEndDate,
-              assignedStartDateKey: assignment.assignedStartDateKey || task.startDateKey,
-              assignedEndDateKey: assignment.assignedEndDateKey || task.endDateKey,
-              reassignedAt,
-              reassignedBy: objectId(adminId),
-              reassignmentMessage: TASK_TRANSFERRED_MESSAGE,
-            },
-          }
-        );
-      }
-
-      // Demote the current active primary before promoting the selected primary,
-      // respecting the partial unique index on one active Primary per task.
-      await TaskAssignmentModel.updateMany(
-        { taskId: objectId(taskId), isActive: true },
-        { $set: { assignmentType: "Additional" } }
-      );
-
-      for (const assignment of retainedAssignments as any[]) {
-        const shouldResetStatus = ["Upcoming", "In Progress"].includes(assignment.status);
-        await TaskAssignmentModel.updateOne(
-          { _id: assignment._id, isActive: true },
-          {
-            $set: {
-              assignmentType: "Additional",
-              assignedStartDate: nextStartDate,
-              assignedEndDate: nextEndDate,
-              assignedStartDateKey: nextStartDateKey,
-              assignedEndDateKey: nextEndDateKey,
-              ...(shouldResetStatus ? { status: nextActiveStatus } : {}),
-            },
-          }
-        );
-      }
-
-      const createdAssignments = newEmployeeIds.length
-        ? await TaskAssignmentModel.insertMany(newEmployeeIds.map((employeeId) => ({
-            taskId: objectId(taskId),
-            employeeId: objectId(employeeId),
-            assignmentType: "Additional",
-            assignedBy: objectId(adminId),
-            status: nextActiveStatus,
-            assignedStartDate: nextStartDate,
-            assignedEndDate: nextEndDate,
-            assignedStartDateKey: nextStartDateKey,
-            assignedEndDateKey: nextEndDateKey,
-          })))
-        : [];
-
-      const primaryAssignment = await TaskAssignmentModel.findOneAndUpdate(
-        { taskId: objectId(taskId), employeeId: objectId(primaryEmployeeId), isActive: true },
-        { $set: { assignmentType: "Primary" } },
-        { new: true }
-      );
-      if (!primaryAssignment) {
-        return failure("Unable to set the selected primary employee for this task");
-      }
-
-      task.startDate = nextStartDate;
-      task.endDate = nextEndDate;
-      task.startDateKey = nextStartDateKey;
-      task.endDateKey = nextEndDateKey;
-      await task.save();
-
-      let notificationsCreated = 0;
-      let notificationWarning: string | undefined;
-      if (removedAssignments.length) {
-        try {
-          await TaskNotificationModel.insertMany((removedAssignments as any[]).map((assignment: any) => ({
-            recipientId: assignment.employeeId,
-            taskId: objectId(taskId),
-            assignmentId: assignment._id,
-            type: "TASK_TRANSFERRED",
-            title: "Task transferred",
-            message: TASK_TRANSFERRED_MESSAGE,
-            metadata: {},
-          })));
-          notificationsCreated = removedAssignments.length;
-        } catch (notificationError: any) {
-          notificationWarning = "Task reassignment was saved, but one or more in-app notifications could not be created";
-          
-        }
-      }
-
-      const finalAssignments = await TaskAssignmentModel.find({ taskId: objectId(taskId) }).sort({ created_at: 1 }).lean();
-      const users = await getUsersByIds(finalAssignments.map((item: any) => item.employeeId));
-      return success("Task reassigned successfully", {
-        task: sanitizeTask(task),
-        assignments: finalAssignments.map((assignment: any) => ({
-          ...assignment,
-          employee: users.get(String(assignment.employeeId)) || null,
-        })),
-        reassignedEmployees: removedAssignments.map((assignment: any) => ({
-          assignmentId: assignment._id,
-          employeeId: assignment.employeeId,
-          employee: users.get(String(assignment.employeeId)) || null,
-          status: "Reassigned",
-          isActive: false,
-        })),
-        newAssignments: createdAssignments.map((assignment: any) => ({
-          ...assignment.toObject(),
-          employee: users.get(String(assignment.employeeId)) || null,
-        })),
-        notificationsCreated,
-        ...(notificationWarning ? { notificationWarning } : {}),
-      });
-    } catch (error: any) {
-      return failure("Unable to reassign task", [error.message]);
-    }
-  }
-
-  async reassignEmployee(assignmentId: string, adminId: string, revisionReason = ""): Promise<any> {
-    try {
-      if (!isValidId(assignmentId)) return failure("Invalid assignment ID");
-
-      const assignment = await TaskAssignmentModel.findOne({
-        _id: objectId(assignmentId),
-        isActive: true,
-      });
-      if (!assignment) return failure("Active task assignment not found");
-      if (assignment.status !== "Submitted" || !assignment.latestSubmissionId) {
-        return failure("Only a submitted task can be reassigned for revision");
-      }
-
-      const task = await TaskModel.findById(assignment.taskId).select("_id");
-      if (!task) return failure("Task not found");
-
-      const submission = await TaskSubmissionModel.findOne({
-        _id: assignment.latestSubmissionId,
-        assignmentId: assignment._id,
-        employeeId: assignment.employeeId,
-        status: "Submitted",
-      });
-      if (!submission) return failure("The latest submitted work is no longer awaiting review");
-
-      const updatedAssignment = await TaskAssignmentModel.findOneAndUpdate(
-        {
-          _id: assignment._id,
-          employeeId: assignment.employeeId,
-          isActive: true,
-          status: "Submitted",
-          latestSubmissionId: submission._id,
-        },
-        { $set: { status: "In Progress" } },
-        { new: true }
-      );
-      if (!updatedAssignment) {
-        return failure("This assignment has already changed and cannot be reassigned now");
-      }
-
-      const updatedSubmission = await TaskSubmissionModel.findOneAndUpdate(
-        {
-          _id: submission._id,
-          assignmentId: assignment._id,
-          employeeId: assignment.employeeId,
-          status: "Submitted",
-        },
-        {
-          $set: {
-            status: "Revision Requested",
-            revisionReason: String(revisionReason || "").trim(),
-            reviewedBy: objectId(adminId),
-            reviewedAt: new Date(),
-          },
-        },
-        { new: true, runValidators: true }
-      );
-
-      if (!updatedSubmission) {
-        await TaskAssignmentModel.updateOne(
-          {
-            _id: assignment._id,
-            employeeId: assignment.employeeId,
-            isActive: true,
-            status: "In Progress",
-            latestSubmissionId: submission._id,
-          },
-          { $set: { status: "Submitted" } }
-        );
-        return failure("This submission has already been reviewed");
-      }
-
-      return success("Task sent back to the same employee for revision", {
-        assignment: updatedAssignment,
-        submission: sanitizeSubmission(updatedSubmission),
-      });
-    } catch (error: any) {
-      return failure("Unable to reassign task for revision", [error.message]);
     }
   }
 
@@ -1272,17 +1200,22 @@ export class TaskService {
     submissionId: string,
     action: string,
     rejectionReason: string,
+    revisionReason: string,
     adminId: string
   ): Promise<any> {
     try {
       if (!isValidId(assignmentId) || !isValidId(submissionId)) return failure("Invalid assignment or submission ID");
       const normalizedAction = String(action || "").trim().toLowerCase();
-      if (!["approve", "approved", "reject", "rejected"].includes(normalizedAction)) {
-        return failure("Action must be approve or reject");
+      if (!["approve", "approved", "reject", "rejected", "request_revision"].includes(normalizedAction)) {
+        return failure("Action must be approved, rejected or request_revision");
       }
       const isReject = normalizedAction === "reject" || normalizedAction === "rejected";
+      const isRevisionRequest = normalizedAction === "request_revision";
       if (isReject && !String(rejectionReason || "").trim()) {
         return failure("Rejection reason is required");
+      }
+      if (isRevisionRequest && !String(revisionReason || "").trim()) {
+        return failure("Revision reason is required");
       }
 
       const assignment = await TaskAssignmentModel.findOne({ _id: objectId(assignmentId), isActive: true });
@@ -1298,7 +1231,11 @@ export class TaskService {
       });
       if (!submission || submission.status !== "Submitted") return failure("Submission not found or already reviewed");
 
-      const nextAssignmentStatus = isReject ? "Rejected" : "Completed";
+      const nextAssignmentStatus = isReject
+        ? "Rejected"
+        : isRevisionRequest
+          ? "In Progress"
+          : "Completed";
       const updatedAssignment = await TaskAssignmentModel.findOneAndUpdate(
         {
           _id: assignment._id,
@@ -1318,8 +1255,9 @@ export class TaskService {
         },
         {
           $set: {
-            status: isReject ? "Rejected" : "Approved",
+            status: isReject ? "Rejected" : isRevisionRequest ? "Revision Requested" : "Approved",
             rejectionReason: isReject ? String(rejectionReason).trim() : "",
+            revisionReason: isRevisionRequest ? String(revisionReason || "").trim() : "",
             reviewedBy: objectId(adminId),
             reviewedAt: new Date(),
           },
@@ -1334,7 +1272,12 @@ export class TaskService {
         return failure("This submission has already been reviewed");
       }
 
-      return success(isReject ? "Submission rejected successfully" : "Task approved and completed successfully", {
+      const successMessage = isReject
+        ? "Submission rejected successfully"
+        : isRevisionRequest
+          ? "Task sent back to the same employee for revision"
+          : "Task approved and completed successfully";
+      return success(successMessage, {
         assignment: updatedAssignment,
         submission: sanitizeSubmission(reviewedSubmission),
       });

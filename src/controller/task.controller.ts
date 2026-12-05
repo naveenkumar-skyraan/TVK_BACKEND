@@ -55,29 +55,6 @@ export class TaskController {
     return res.status(result.status ? 200 : 400).json(result);
   };
 
-  addAssignments: RequestHandler = async (req, res) => {
-    const result = await this.taskService.addAssignments(
-      req.params.taskId,
-      req.body.employeeIds,
-      req.user!.id
-    );
-    return res.status(result.status ? 200 : 400).json(result);
-  };
-
-  reassignTask: RequestHandler = async (req, res) => {
-    const result = await this.taskService.reassignTask(req.params.taskId, req.body || {}, req.user!.id);
-    return res.status(result.status ? 200 : 400).json(result);
-  };
-
-  reassignEmployee: RequestHandler = async (req, res) => {
-    const result = await this.taskService.reassignEmployee(
-      req.params.assignmentId,
-      req.user!.id,
-      String(req.body?.revisionReason || "")
-    );
-    return res.status(result.status ? 200 : 400).json(result);
-  };
-
   listEmployeeTasks: RequestHandler = async (req, res) => {
     const result = await this.taskService.listEmployeeTasks(req.user!.id, req.query);
     return res.status(result.status ? 200 : 400).json(result);
@@ -127,6 +104,7 @@ export class TaskController {
       String(req.body.submissionId || ""),
       String(req.body.action || ""),
       String(req.body.rejectionReason || ""),
+      String(req.body.revisionReason || ""),
       req.user!.id
     );
     return res.status(result.status ? 200 : 400).json(result);

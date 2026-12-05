@@ -116,7 +116,6 @@ async function generateSwagger() {
 
       const postCreationPaths = [
         "/task/admin/tasks",
-        "/task/admin/tasks/{taskId}/assignments",
         "/task/user/tasks/{assignmentId}/submissions",
         "/people-issues/create",
       ];
@@ -199,12 +198,50 @@ async function generateSwagger() {
     );
   }
 
+
+  // Task Update uses the same form field names as Task Create. The assignment
+  // roster is replaced only when primaryEmployeeId is supplied; additional IDs
+  // are then interpreted as the complete optional Additional roster.
+  const taskUpdate = generated.paths?.["/task/admin/tasks/{taskId}"]?.put;
+  if (taskUpdate) {
+    const parameters = Array.isArray(taskUpdate.parameters)
+      ? taskUpdate.parameters
+      : (taskUpdate.parameters = []);
+    const ensureUpdateFormParameter = (name: string, parameter: Record<string, any>) => {
+      const existingIndex = parameters.findIndex(
+        (item: any) => item?.in === "formData" && item?.name === name,
+      );
+      if (existingIndex >= 0) parameters[existingIndex] = parameter;
+      else parameters.push(parameter);
+    };
+    ensureUpdateFormParameter("primaryEmployeeId", {
+      name: "primaryEmployeeId", in: "formData", type: "string", required: false,
+      description: "When supplied, this employee becomes the required Primary assignee. Omit this field to keep the existing employee roster.",
+      example: "64f000000000000000000001",
+    });
+    ensureUpdateFormParameter("additionalEmployeeIds", {
+      name: "additionalEmployeeIds", in: "formData", type: "string", required: false,
+      description: "Optional JSON array of Additional employee IDs. Send [] to keep only the Primary employee. Do not send this field without primaryEmployeeId.",
+      example: '["64f000000000000000000002"]',
+    });
+    ensureUpdateFormParameter("documents", {
+      name: "documents", in: "formData", type: "file", required: false,
+      description: "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained.",
+    });
+    const formOrder = ["title", "description", "startDate", "endDate", "primaryEmployeeId", "additionalEmployeeIds", "documents"];
+    parameters.sort((a: any, b: any) => {
+      const ai = formOrder.indexOf(a?.name);
+      const bi = formOrder.indexOf(b?.name);
+      return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
+    });
+  }
+
   // Swagger 2 represents repeated multipart uploads as array[file] with
   // collectionFormat=multi. The backend accepts repeated values for these
   // field names through multer.any().
   const multiFileParameters = [
     { path: "/task/admin/tasks", method: "post", name: "documents", required: false, description: "Optional original task documents. Omit this field when no documents are attached; repeat it for each PDF, JPEG or PNG file." },
-    { path: "/task/admin/tasks/{taskId}", method: "put", name: "documents", required: false, description: "Optional additional original task documents. Repeat this field for each PDF, JPEG or PNG file." },
+    { path: "/task/admin/tasks/{taskId}", method: "put", name: "documents", required: false, description: "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained." },
     { path: "/task/user/tasks/{assignmentId}/submissions", method: "post", name: "documents", required: false, description: "Optional proof documents. Omit this field when no proof is attached; repeat it for each PDF, JPEG or PNG file." },
     { path: "/people-issues/create", method: "post", name: "images", required: false, description: "Repeat this field for every image. Multiple images are supported; there is no application-level file-count or file-size limit." },
     { path: "/people-issues/create", method: "post", name: "video", required: false, description: "Repeat this field for every video. Multiple videos are supported; there is no application-level file-count or file-size limit." },
@@ -244,14 +281,31 @@ async function generateSwagger() {
     "post",
     {
       type: "object",
-      required: ["submissionId", "action"],
+      example: {
+        submissionId: "64f000000000000000000030",
+        action: "approved",
+      },
       properties: {
         submissionId: { type: "string", example: "64f000000000000000000030" },
-        action: { type: "string", enum: ["approve", "reject"], example: "reject" },
-        rejectionReason: { type: "string", example: "The submitted proof is unclear. Required when action is reject." },
+        action: {
+          type: "string",
+          enum: ["approved", "rejected", "request_revision"],
+          example: "approved",
+          description: "Use approved to approve, rejected to reject, or request_revision to send the work back to the same employee.",
+        },
+        rejectionReason: {
+          type: "string",
+          description: "Send only when action is rejected. Required for rejection.",
+          example: "The submitted proof is unclear.",
+        },
+        revisionReason: {
+          type: "string",
+          description: "Send only when action is request_revision. Required for revision requests.",
+          example: "Please attach a clearer photograph.",
+        },
       },
     },
-    "submissionId and action are required. rejectionReason is required only when action is reject.",
+    "For approved, send only submissionId and action. For rejected, also send rejectionReason. For request_revision, also send revisionReason.",
   );
   setBodySchema(
     "/attendance/timings",
@@ -303,7 +357,7 @@ async function generateSwagger() {
   setBodySchema(
     "/task/admin/users/tasks",
     "post",
-    { type: "object", required: ["employeeId"], properties: { employeeId: { type: "string", example: "64f000000000000000000001" }, status: { type: "string", example: "All" }, search: { type: "string", example: "" }, fromDate: { type: "string", example: "2026-12-01" }, toDate: { type: "string", example: "2026-12-31" }, cursor: { type: "string", nullable: true, example: null } } },
+    { type: "object", properties: { employeeId: { type: "string", example: "64f000000000000000000001" }, status: { type: "string", example: "All" }, search: { type: "string", example: "" }, fromDate: { type: "string", example: "2026-12-01" }, toDate: { type: "string", example: "2026-12-31" }, cursor: { type: "string", nullable: true, example: null } } },
     "This selected-employee task feed uses cursor pagination. Send the returned nextCursor as cursor for the next batch.",
   );
   setBodySchema(
@@ -388,11 +442,10 @@ async function generateSwagger() {
     "POST /task/admin/users/tasks": { method: "post", code: 200, description: "Selected employee task history with pagination and employee details.", example: { status: 1, message: "Employee tasks fetched successfully", data: [{ tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false }, status: "All", employee: { _id: "64f000000000000000000001", employeeCode: "TVK001", name: "Arun Kumar", designation: "Volunteer", mobile: "9876543210", image: null } }] } },
     "POST /task/admin/tasks": { method: "post", code: 200, description: "Task created with its primary and additional employee assignments.", example: { status: 1, message: "Task created and assigned successfully", data: [{ task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.jpg", mimeType: "image/jpeg", size: 245000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "Upcoming", isActive: true }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Upcoming", isActive: true }] }] } },
     "GET /task/admin/tasks": { method: "get", code: 200, description: "Task list with active employee counts, per-status counts and pagination.", example: { status: 1, message: "Tasks fetched successfully", data: [{ tasks: [], pagination: { page: 1, limit: 20, total: 0, totalPages: 0 } }] } },
-    "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Task, assignment roster and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [], assignments: [], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
-    "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updated task data and its stored original documents.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", documents: [] }] } },
-    "PUT /task/admin/assignments/{assignmentId}/reassign": { method: "put", code: 200, description: "The latest submitted work is returned to the same employee for revision.", example: { status: 1, message: "Task sent back to the same employee for revision", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Revision Requested", revisionReason: "Please attach a clearer photograph." } }] } },
+    "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Complete task data for the admin detail/edit page, including the current Primary and Additional employee selection, all assignment statuses, historical transfers, documents and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: "2026-12-04T00:00:00.000Z", endDate: "2026-12-12T00:00:00.000Z", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.pdf", mimeType: "application/pdf", size: 96000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }], createdByUser: { _id: "64f000000000000000000005", name: "Admin User", role: "Admin" }, assignmentConfig: { primaryEmployeeId: "64f000000000000000000001", additionalEmployeeIds: ["64f000000000000000000002"] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "In Progress", isActive: true, employee: { _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", userRole: "Volunteer" } }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Completed", isActive: true, employee: { _id: "64f000000000000000000002", name: "Karthi S", employeeCode: "TVK003", userRole: "Volunteer" } }], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
+    "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updated task fields and, when primaryEmployeeId is supplied, the complete primary/additional assignment roster. Removed employees are retained as Reassigned history and receive neutral in-app transfer notifications.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [], assignmentUpdate: { assignments: [], reassignedEmployees: [], newAssignments: [], notificationsCreated: 1 } }] } },
     "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission versions for the selected assignment, oldest first.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 1, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
-    "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission is approved or rejected; rejection requires a reason.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved", rejectionReason: "" } }] } },
+    "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission can be approved, rejected or returned to the same employee for revision. Rejection requires rejectionReason; request_revision requires revisionReason.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved" } }] } },
     "GET /task/user/tasks": { method: "get", code: 200, description: "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/user/tasks/{assignmentId}": { method: "get", code: 200, description: "Task assignment details. Reassigned records return a history summary without original task description or documents.", example: { status: 1, message: "Task details fetched successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [] }, canSubmit: true, isHistory: false, reassignmentMessage: null, latestSubmission: null }] } },
     "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission history for the authenticated user's own assignment.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
@@ -575,6 +628,19 @@ async function generateSwagger() {
     });
   const nonPeopleEntries = pathEntries.filter(([path]) => !path.startsWith("/people-issues/"));
   generated.paths = Object.fromEntries([...nonPeopleEntries, ...peopleUserEntries, ...peopleAdminEntries]);
+
+  // Keep the Task Admin review action guidance visible at the operation level
+  // in Swagger so mobile developers can see which conditional fields to send.
+  const taskReviewOperation =
+    generated.paths?.["/task/admin/assignments/{assignmentId}/review"]?.post;
+  if (taskReviewOperation) {
+    taskReviewOperation.description = [
+      "Action values and request fields:",
+      "- approved: approve the submission. Send submissionId and action only.",
+      "- rejected: reject the submission. Send submissionId, action and rejectionReason.",
+      "- request_revision: return the work to the same employee for correction. Send submissionId, action and revisionReason.",
+    ].join("\n");
+  }
 
   await writeFile(
     outputFile,

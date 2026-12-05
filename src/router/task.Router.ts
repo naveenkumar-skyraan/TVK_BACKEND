@@ -103,25 +103,9 @@ taskRouter.get(
 );
 
 taskRouter.put(
-  "/admin/tasks/:taskId/reassign",
-  /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Reassign a task by changing dates, primary employee and additional employees' */
-  /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { required: ['startDate', 'endDate', 'primaryEmployeeId', 'additionalEmployeeIds'], startDate: '2026-12-04', endDate: '2026-12-12', primaryEmployeeId: '64f000000000000000000001', additionalEmployeeIds: ['64f000000000000000000002', '64f000000000000000000003'] } } */
-  /* #swagger.responses[200] = { description: 'Task assignment roster and dates updated. Removed employees are retained as Reassigned history and receive in-app transfer notifications.', schema: { type: 'object', example: { status: 1, message: 'Task reassigned successfully', data: [{ task: { _id: '64f000000000000000000010', title: 'Repair damaged road', startDateKey: '2026-12-04', endDateKey: '2026-12-12' }, assignments: [], reassignedEmployees: [], newAssignments: [], notificationsCreated: 1 }] } } } */
-  /* #swagger.responses[400] = { description: 'Invalid task, dates, employee IDs or assignment selection.' } */
-  /* #swagger.responses[401] = { description: 'Authentication required.' } */
-  /* #swagger.responses[403] = { description: 'Active admin access is required.' } */
-  authClass.authMiddelware,
-  requireTaskAdmin,
-  taskController.reassignTask
-);
-
-taskRouter.put(
   "/admin/tasks/:taskId",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Update task details, dates and/or attach more original documents; date changes sync active assignment snapshots' */
+  /* #swagger.summary = 'Update task details and, when supplied, replace the primary/additional employee roster' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.consumes = ['multipart/form-data'] */
   /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
@@ -129,36 +113,13 @@ taskRouter.put(
   /* #swagger.parameters['description'] = { in: 'formData', type: 'string', required: false, default: 'Inspect the repaired road again.' } */
   /* #swagger.parameters['startDate'] = { in: 'formData', type: 'string', required: false, default: '2026-12-04' } */
   /* #swagger.parameters['endDate'] = { in: 'formData', type: 'string', required: false, default: '2026-12-12' } */
-  /* #swagger.parameters['documents'] = { in: 'formData', type: 'file', required: false } */
+  /* #swagger.parameters['primaryEmployeeId'] = { in: 'formData', type: 'string', required: false, default: '64f000000000000000000001', description: 'When supplied, this employee becomes the required Primary assignee and the submitted additionalEmployeeIds list becomes the complete Additional roster.' } */
+  /* #swagger.parameters['additionalEmployeeIds'] = { in: 'formData', type: 'string', required: false, default: '["64f000000000000000000002"]', description: 'Optional JSON array of Additional employee IDs. Send [] to keep only the Primary employee. Do not send this field without primaryEmployeeId.' } */
+  /* #swagger.parameters['documents'] = { in: 'formData', type: 'file', required: false, description: 'Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained.' } */
   authClass.authMiddelware,
   requireTaskAdmin,
   uploadTaskDocuments,
   taskController.updateTask
-);
-
-taskRouter.post(
-  "/admin/tasks/:taskId/assignments",
-  /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Assign an existing task to additional users' */
-  /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeIds: ['64f000000000000000000002', '64f000000000000000000003'] } } */
-  /* #swagger.responses[200] = { description: 'Employees assigned successfully.', schema: { type: 'object', example: { status: 1, message: 'Employees assigned successfully', data: [{ _id: '64f000000000000000000011', taskId: '64f000000000000000000020', employeeId: '64f000000000000000000002', assignmentType: 'Additional', status: 'In Progress', isActive: true }] } } } */
-  authClass.authMiddelware,
-  requireTaskAdmin,
-  taskController.addAssignments
-);
-
-taskRouter.put(
-  "/admin/assignments/:assignmentId/reassign",
-  /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Send a submitted task back to the same employee for revision' */
-  /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
-  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { revisionReason: 'Please attach a clearer photograph.' } } */
-  authClass.authMiddelware,
-  requireTaskAdmin,
-  taskController.reassignEmployee
 );
 
 taskRouter.get(
@@ -176,10 +137,10 @@ taskRouter.get(
 taskRouter.post(
   "/admin/assignments/:assignmentId/review",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Approve or reject the latest user task submission' */
+  /* #swagger.summary = 'Approve, reject or request revision for the latest user task submission' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { submissionId: '64f000000000000000000030', action: 'reject', rejectionReason: 'The submitted proof is unclear.' } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { submissionId: '64f000000000000000000030', action: 'approved' } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.reviewSubmission
