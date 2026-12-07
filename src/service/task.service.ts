@@ -417,7 +417,7 @@ export class TaskService {
         const activeAssignments = assignmentGroups.get(String(task._id)) || [];
         const employeeCount = activeAssignments.length;
         // A submission counts as completed only after admin approval changes the
-        // assignment status to "Completed". Submitted/revision/rejected work does not count.
+        // assignment status to "Completed". Submitted or rejected work does not count.
         const completedCount = activeAssignments.filter(
           (assignment: any) => assignment.status === "Completed",
         ).length;
@@ -567,8 +567,12 @@ export class TaskService {
       { $set: { assignmentType: "Additional" } },
     );
 
+    // Reassign is a roster operation, not a submission-review action.
+    // Every employee who remains on the roster receives the task as assigned
+    // again, regardless of their previous assignment status. Keep old
+    // submissions in task_submissions for history, but clear the active pointer
+    // so an old submission cannot be mistaken for the current assignment state.
     for (const assignment of retainedAssignments as any[]) {
-      const shouldResetStatus = ["Upcoming", "In Progress"].includes(assignment.status);
       await TaskAssignmentModel.updateOne(
         { _id: assignment._id, isActive: true },
         {
@@ -578,7 +582,8 @@ export class TaskService {
             assignedEndDate: endDate,
             assignedStartDateKey: startDateKey,
             assignedEndDateKey: endDateKey,
-            ...(shouldResetStatus ? { status: nextActiveStatus } : {}),
+            status: nextActiveStatus,
+            latestSubmissionId: null,
           },
         },
       );
@@ -863,15 +868,7 @@ export class TaskService {
       const assignments = await TaskAssignmentModel.find({
         employeeId: objectId(employeeId),
         isActive: true,
-      }).select("status latestSubmissionId").lean();
-      const latestSubmissionIds = assignments.map((item: any) => item.latestSubmissionId).filter(Boolean);
-      const revisionRequestedCount = latestSubmissionIds.length
-        ? await TaskSubmissionModel.countDocuments({
-            _id: { $in: latestSubmissionIds },
-            employeeId: objectId(employeeId),
-            status: "Revision Requested",
-          })
-        : 0;
+      }).select("status").lean();
       const statusCounts: Record<string, number> = {
         Upcoming: 0,
         "In Progress": 0,
@@ -884,7 +881,7 @@ export class TaskService {
       }
 
       const profileTaskStatus = String(filters.status || "All").trim();
-      const profileTaskStatuses = ["All", "Today", "Completed", "Upcoming", "Re-assign", "Rejected"];
+      const profileTaskStatuses = ["All", "Today", "Completed", "Upcoming", "Rejected"];
       if (!profileTaskStatuses.includes(profileTaskStatus)) {
         return failure("Unsupported profile task status filter");
       }
@@ -920,7 +917,6 @@ export class TaskService {
         taskSummary: {
           employeeCount: assignments.length,
           completedCount: statusCounts.Completed,
-          revisionRequestedCount,
           statusCounts,
         },
         profileDataAvailability: {
@@ -1020,7 +1016,7 @@ export class TaskService {
       // Calendar-date lists (User and Admin employee view) have no status filter.
       // Status filters are used only by the internal admin employee-profile list.
       const status = useAssignedDateFilter ? null : String(filters.status || "All").trim();
-      const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"];
+      const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "History", "Reassigned"];
       if (!useAssignedDateFilter && !allowedStatuses.includes(status as string)) {
         return failure("Unsupported task status filter");
       }
@@ -1040,16 +1036,6 @@ export class TaskService {
       } else if (!useAssignedDateFilter && ["Upcoming", "In Progress", "Submitted", "Completed", "Rejected"].includes(status as string)) {
         assignmentMatch.status = status;
       }
-      if (!useAssignedDateFilter && (status === "Re-assign" || status === "Reassign")) {
-        assignmentMatch.status = "In Progress";
-        const revisionRows = await TaskSubmissionModel.find({ employeeId: objectId(employeeId), status: "Revision Requested" }).select("_id").lean();
-        const revisionIds = revisionRows.map((item: any) => item._id);
-        if (!revisionIds.length) {
-          return success("Your tasks fetched successfully", { tasks: [], pagination: { limit, nextCursor: null, hasNextPage: false } });
-        }
-        assignmentMatch.latestSubmissionId = { $in: revisionIds };
-      }
-
       const pipeline: any[] = [
         { $match: assignmentMatch },
         { $lookup: { from: "tasks", localField: "taskId", foreignField: "_id", as: "task" } },
@@ -1299,85 +1285,129 @@ export class TaskService {
     submissionId: string,
     action: string,
     rejectionReason: string,
-    revisionReason: string,
     adminId: string
   ): Promise<any> {
     try {
-      if (!isValidId(assignmentId) || !isValidId(submissionId)) return failure("Invalid assignment or submission ID");
+      const normalizedAssignmentId = String(assignmentId || "").trim();
+      const normalizedSubmissionId = String(submissionId || "").trim();
+
+      if (!isValidId(normalizedAssignmentId)) {
+        return failure("Invalid assignment ID. Use the _id from the task assignments array, not the task ID.");
+      }
+      if (!isValidId(normalizedSubmissionId)) {
+        return failure("Invalid submission ID. Send the _id of the latest submission returned by the assignment submission API.");
+      }
+
+      const assignment = await TaskAssignmentModel.findById(objectId(normalizedAssignmentId));
+      if (!assignment) {
+        const taskExists = await TaskModel.exists({ _id: objectId(normalizedAssignmentId) });
+        return failure(
+          taskExists
+            ? "The supplied ID belongs to a task, not an assignment. Use assignments[]._id from GET /task/admin/tasks/:taskId."
+            : "Assignment not found. Check the assignmentId in the URL."
+        );
+      }
+      if (assignment.isActive !== true || assignment.status === "Reassigned") {
+        return failure("This assignment is no longer active because it was transferred to another employee. It cannot be reviewed.");
+      }
+
       const normalizedAction = String(action || "").trim().toLowerCase();
-      if (!["approve", "approved", "completed", "reject", "rejected", "request_revision"].includes(normalizedAction)) {
-        return failure("Action must be completed/approved, rejected or request_revision");
+      if (!normalizedAction) {
+        return failure("Action is required. Use completed to approve or rejected to reject the submission.");
       }
+      if (!["approve", "approved", "completed", "reject", "rejected"].includes(normalizedAction)) {
+        return failure("Action must be completed/approved or rejected.");
+      }
+
       const isReject = normalizedAction === "reject" || normalizedAction === "rejected";
-      const isRevisionRequest = normalizedAction === "request_revision";
-      if (isReject && !String(rejectionReason || "").trim()) {
-        return failure("Rejection reason is required");
+      const normalizedRejectionReason = String(rejectionReason || "").trim();
+      if (isReject && !normalizedRejectionReason) {
+        return failure("rejectionReason is required when action is rejected.");
       }
-      if (isRevisionRequest && !String(revisionReason || "").trim()) {
-        return failure("Revision reason is required");
+      if (!isReject && normalizedRejectionReason) {
+        return failure("rejectionReason can only be supplied when action is rejected.");
       }
 
-      const assignment = await TaskAssignmentModel.findOne({ _id: objectId(assignmentId), isActive: true });
-      if (!assignment) return failure("Active task assignment not found");
-      if (String(assignment.latestSubmissionId || "") !== submissionId) {
-        return failure("Only the latest submission can be reviewed");
+      const submissionObjectId = objectId(normalizedSubmissionId);
+      const submission = await TaskSubmissionModel.findById(submissionObjectId);
+      if (!submission) {
+        return failure("Submission not found. Refresh the assignment and use the latest submission _id.");
       }
-      if (assignment.status !== "Submitted") return failure("This task assignment is not awaiting review");
+      if (String(submission.assignmentId) !== String(assignment._id)) {
+        return failure("This submission does not belong to the assignmentId supplied in the URL. Use the matching assignment and submission IDs.");
+      }
+      if (
+        String(submission.taskId) !== String(assignment.taskId) ||
+        String(submission.employeeId) !== String(assignment.employeeId)
+      ) {
+        return failure("Submission and assignment ownership do not match. Refresh the task details and use the matching IDs.");
+      }
 
-      const submission = await TaskSubmissionModel.findOne({
-        _id: objectId(submissionId),
-        assignmentId: assignment._id,
-      });
-      if (!submission || submission.status !== "Submitted") return failure("Submission not found or already reviewed");
+      const latestSubmissionId = String(assignment.latestSubmissionId || "").trim();
+      if (!latestSubmissionId) {
+        return failure("This assignment has no current submission to review. The employee must submit the task again before review.");
+      }
+      if (normalizedSubmissionId !== latestSubmissionId) {
+        return failure("The supplied submissionId is not the latest submission for this assignment. Refresh the assignment and use its latestSubmissionId.");
+      }
+      if (assignment.status !== "Submitted") {
+        return failure(`This assignment is not awaiting review. Current assignment status: ${assignment.status}.`);
+      }
+      if (submission.status !== "Submitted") {
+        return failure(`This submission is not awaiting review. Current submission status: ${submission.status}.`);
+      }
 
-      // A user submission remains Submitted until the admin approves it.
-      // Only the admin's approved/completed review action moves the assignment to Completed.
-      const nextAssignmentStatus = isReject
-        ? "Rejected"
-        : isRevisionRequest
-          ? "In Progress"
-          : "Completed";
+      // Only the exact current submission for this active assignment can be reviewed.
+      // Reassignment is a separate roster operation handled by updateTask().
+      const nextAssignmentStatus = isReject ? "Rejected" : "Completed";
       const updatedAssignment = await TaskAssignmentModel.findOneAndUpdate(
         {
           _id: assignment._id,
+          isActive: true,
           status: "Submitted",
-          latestSubmissionId: objectId(submissionId),
+          latestSubmissionId: submissionObjectId,
         },
         { $set: { status: nextAssignmentStatus } },
         { new: true }
       );
-      if (!updatedAssignment) return failure("This assignment has already been reviewed");
+      if (!updatedAssignment) {
+        return failure("The assignment changed while this review was being processed. Refresh the task and review the current submission.");
+      }
 
       const reviewedSubmission = await TaskSubmissionModel.findOneAndUpdate(
         {
-          _id: objectId(submissionId),
+          _id: submissionObjectId,
           assignmentId: assignment._id,
           status: "Submitted",
         },
         {
           $set: {
-            status: isReject ? "Rejected" : isRevisionRequest ? "Revision Requested" : "Approved",
-            rejectionReason: isReject ? String(rejectionReason).trim() : "",
-            revisionReason: isRevisionRequest ? String(revisionReason || "").trim() : "",
+            status: isReject ? "Rejected" : "Approved",
+            rejectionReason: isReject ? normalizedRejectionReason : "",
             reviewedBy: objectId(adminId),
             reviewedAt: new Date(),
           },
         },
         { new: true, runValidators: true }
       );
+
       if (!reviewedSubmission) {
+        // Restore the assignment's reviewable state if the submission update lost a race.
         await TaskAssignmentModel.updateOne(
-          { _id: assignment._id, status: nextAssignmentStatus, latestSubmissionId: objectId(submissionId) },
+          {
+            _id: assignment._id,
+            status: nextAssignmentStatus,
+            latestSubmissionId: submissionObjectId,
+          },
           { $set: { status: "Submitted" } }
         );
-        return failure("This submission has already been reviewed");
+        return failure("The submission was already reviewed or changed. Refresh the assignment and use its current latest submission.");
       }
 
       const successMessage = isReject
         ? "Submission rejected successfully"
-        : isRevisionRequest
-          ? "Task sent back to the same employee for revision"
-          : "Task approved and completed successfully";
+        : "Task approved and completed successfully";
+
       return success(successMessage, {
         assignment: updatedAssignment,
         submission: sanitizeSubmission(reviewedSubmission),

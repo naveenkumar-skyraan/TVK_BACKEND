@@ -101,9 +101,13 @@ async function generateSwagger() {
             "Repeat this multipart field for each attachment. Multiple files are supported; no application-level file-count or file-size limit is configured.";
         }
 
+        if (path === "/attendance/admin/reports/{reportId}/file" && parameterName === "download") {
+          parameter.description = "Set true to download; omit or set false to preview inline.";
+        }
+
         if (isStatusFilter && path.startsWith("/task/")) {
           parameter.description = path.startsWith("/task/user/")
-            ? "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, Re-assign, History."
+            ? "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, History, Reassigned."
             : "Status values: All, Upcoming, In Progress, Submitted, Rejected, Completed.";
         }
 
@@ -190,9 +194,10 @@ async function generateSwagger() {
   ensureAttendanceOperation("/attendance/admin/list", "post", "Attendance Admin", "List employee attendance for an admin-selected date using cursor pagination", body({ type: "object", properties: { dateKey: { type: "string", example: "2026-12-05" }, status: { type: "string", enum: ["all", "present", "absent"], example: "all", description: "all = employees with a meaningful working-day status; present = employees with at least one clock-in session; absent = past scheduled working days with no attendance after shift end. Employees with no attendance on a configured weekly holiday are omitted." }, limit: { type: "integer", example: 20 }, cursor: { type: "string", nullable: true }, search: { type: "string" } } }));
   ensureAttendanceOperation("/attendance/admin/month-summary", "post", "Attendance Admin", "Get the selected employee monthly attendance calendar and summary", body({ type: "object", properties: { employeeId: { type: "string" }, year: { type: "integer", example: 2026 }, month: { type: "integer", example: 12 } }, required: ["employeeId", "year", "month"] }));
   ensureAttendanceOperation("/attendance/admin/day-details", "post", "Attendance Admin", "Get the selected employee attendance details for a date", body({ type: "object", properties: { employeeId: { type: "string" }, dateKey: { type: "string", example: "2026-12-05" } }, required: ["employeeId", "dateKey"] }));
-  ensureAttendanceOperation("/attendance/admin/reports/preview", "post", "Attendance Admin", "Generate an attendance PDF and return absolute preview and download URLs", body({ type: "object", properties: { employeeId: { type: "string" }, reportType: { type: "string", enum: ["daily", "monthly", "yearly", "custom"] }, date: { type: "string" }, month: { type: "integer" }, year: { type: "integer" }, startDate: { type: "string" }, endDate: { type: "string" } }, required: ["employeeId", "reportType"] }));
-  ensureAttendanceOperation("/attendance/admin/reports/{reportId}/preview", "get", "Attendance Admin", "Open the generated PDF inline using its signed URL", signedQuery, ["application/pdf"]);
-  ensureAttendanceOperation("/attendance/admin/reports/{reportId}/download", "get", "Attendance Admin", "Download the generated PDF using its signed URL", signedQuery, ["application/pdf"]);
+  ensureAttendanceOperation("/attendance/admin/reports/preview", "post", "Attendance Admin", "Generate an attendance PDF and return one signed file URL", body({ type: "object", properties: { employeeId: { type: "string" }, reportType: { type: "string", enum: ["daily", "monthly", "yearly", "custom"] }, dateKey: { type: "string" }, month: { type: "integer" }, year: { type: "integer" }, startDate: { type: "string" }, endDate: { type: "string" } }, required: ["employeeId", "reportType"] }));
+  ensureAttendanceOperation("/attendance/admin/reports/{reportId}/file", "get", "Attendance Admin", "Preview or download the generated PDF", [...signedQuery, { name: "download", in: "query", required: false, type: "boolean", default: false }], ["application/pdf"]);
+  const attendanceReportFileOperation = generated.paths?.["/attendance/admin/reports/{reportId}/file"]?.get;
+  if (attendanceReportFileOperation) attendanceReportFileOperation.security = [];
 
   // Attendance API response examples and status documentation.
   // Kept here (rather than only in swagger-output.json) so every Swagger
@@ -489,8 +494,7 @@ async function generateSwagger() {
       message: "Attendance report generated successfully",
       data: [{
         reportId: "b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3",
-        previewUrl: "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/preview?expires=1796500000&token=SIGNED_TOKEN",
-        downloadUrl: "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/download?expires=1796500000&token=SIGNED_TOKEN",
+        fileUrl: "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/file?expires=1796500000&token=SIGNED_TOKEN",
         expiresAt: 1796500000,
         expiresInSeconds: 1800,
         mimeType: "application/pdf",
@@ -498,16 +502,9 @@ async function generateSwagger() {
     },
   );
   setAttendance200(
-    "/attendance/admin/reports/{reportId}/preview",
+    "/attendance/admin/reports/{reportId}/file",
     "get",
-    "PDF preview.",
-    undefined,
-    true,
-  );
-  setAttendance200(
-    "/attendance/admin/reports/{reportId}/download",
-    "get",
-    "PDF download.",
+    "Attendance PDF file.",
     undefined,
     true,
   );
@@ -665,31 +662,32 @@ async function generateSwagger() {
     "post",
     {
       type: "object",
+      required: ["submissionId", "action"],
       example: {
-        submissionId: "64f000000000000000000030",
-        action: "approved",
+        submissionId: "COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE",
+        action: "rejected",
+        rejectionReason: "The submitted proof does not match the assigned work.",
       },
       properties: {
-        submissionId: { type: "string", example: "64f000000000000000000030" },
+        submissionId: {
+          type: "string",
+          description: "Required. The _id of the latest Submitted record belonging to the assignment in the URL.",
+          example: "COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE",
+        },
         action: {
           type: "string",
-          enum: ["approved", "rejected", "request_revision"],
-          example: "approved",
-          description: "Use approved to approve, rejected to reject, or request_revision to send the work back to the same employee.",
+          enum: ["approve", "approved", "completed", "reject", "rejected"],
+          description: "Required. Use approved/completed to approve and complete the task; use rejected to reject the submission.",
+          example: "rejected",
         },
         rejectionReason: {
           type: "string",
-          description: "Send only when action is rejected. Required for rejection.",
+          description: "Required only when action is rejected. This is the only accepted field name for the rejection reason.",
           example: "The submitted proof is unclear.",
-        },
-        revisionReason: {
-          type: "string",
-          description: "Send only when action is request_revision. Required for revision requests.",
-          example: "Please attach a clearer photograph.",
         },
       },
     },
-    "For approved, send only submissionId and action. For rejected, also send rejectionReason. For request_revision, also send revisionReason.",
+    "Required: submissionId and action. The assignmentId path value must be TaskAssignment._id from the task details response, not Task._id. submissionId must be the latest Submitted TaskSubmission._id for that assignment. Approve with action='completed' (or 'approved'). Reject with action='rejected' and rejectionReason. Reassignment is handled separately by PUT /task/admin/tasks/{taskId}. Example IDs are placeholders; replace them with IDs returned by your live API responses.",
   );
   setBodySchema(
     "/attendance/timings",
@@ -748,7 +746,7 @@ async function generateSwagger() {
         employeeId: { type: "string", example: "64f000000000000000000001" },
         status: {
           type: "string",
-          enum: ["All", "Today", "Completed", "Upcoming", "Re-assign", "Rejected"],
+          enum: ["All", "Today", "Completed", "Upcoming", "Rejected"],
           example: "All",
           description: "Profile-page task dropdown filter. Defaults to All.",
         },
@@ -863,14 +861,14 @@ async function generateSwagger() {
   // unrelated Member/Admin APIs are deliberately left untouched.
   const taskResponseExamples: Record<string, { method: string; code: number; description: string; example?: any; produces?: string[] }> = {
     "POST /task/admin/user-options": { method: "post", code: 200, description: "Employee options include employeeCode for display beneath the employee name.", example: { status: 1, message: "Employees fetched successfully", data: [{ employees: [{ _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", mobile: "9876543210", role: "User", userRole: "Volunteer", image: null }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
-    "POST /task/admin/users/profile": { method: "post", code: 200, description: "Employee profile, geographical assignments and task summary.", example: { status: 1, message: "Employee profile fetched successfully", data: [{ employee: { _id: "64f000000000000000000001", employeeCode: "TVK001", name: "Arun Kumar", designation: "Volunteer", mobile: "9876543210", panjayths: [], constituencies: [], districts: [] }, taskSummary: { employeeCount: 2, completedCount: 1, revisionRequestedCount: 0, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }, profileDataAvailability: { emailAvailable: true, employeeCodeAvailable: true, districtAvailable: true } }] } },
+    "POST /task/admin/users/profile": { method: "post", code: 200, description: "Employee profile, geographical assignments and task summary.", example: { status: 1, message: "Employee profile fetched successfully", data: [{ employee: { _id: "64f000000000000000000001", employeeCode: "TVK001", name: "Arun Kumar", designation: "Volunteer", mobile: "9876543210", panjayths: [], constituencies: [], districts: [] }, taskSummary: { employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }, profileDataAvailability: { emailAvailable: true, employeeCodeAvailable: true, districtAvailable: true } }] } },
     "POST /task/admin/users/tasks": { method: "post", code: 200, description: "Tasks assigned to the selected employee that cover the selected calendar date, using cursor pagination. No status, search or date-range filters.", example: { status: 1, message: "Employee tasks fetched successfully", data: [{ dateKey: "2026-12-05", tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/tasks": { method: "post", code: 200, description: "Task created with its primary and additional employee assignments.", example: { status: 1, message: "Task created and assigned successfully", data: [{ task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.jpg", mimeType: "image/jpeg", size: 245000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "Upcoming", isActive: true }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Upcoming", isActive: true }] }] } },
     "GET /task/admin/tasks": { method: "get", code: 200, description: "Admin task list for the selected calendar date, with active employee counts, admin-approved completion counts and cursor pagination.", example: { status: 1, message: "Tasks fetched successfully", data: [{ dateKey: "2026-12-05", tasks: [], pagination: { limit: 20, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Complete task data for the admin detail/edit page, including primaryEmployee and additionalEmployees with one employeeId/name pair per person, all assignment statuses, historical transfers, documents and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: "2026-12-04T00:00:00.000Z", endDate: "2026-12-12T00:00:00.000Z", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.pdf", mimeType: "application/pdf", size: 96000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }], createdByUser: { _id: "64f000000000000000000005", name: "Admin User", role: "Admin" }, assignmentConfig: { primaryEmployee: { employeeId: "64f000000000000000000001", name: "Arun Kumar" }, additionalEmployees: [{ employeeId: "64f000000000000000000002", name: "Karthi S" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "In Progress", isActive: true, employee: { _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", userRole: "Volunteer" } }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Completed", isActive: true, employee: { _id: "64f000000000000000000002", name: "Karthi S", employeeCode: "TVK003", userRole: "Volunteer" } }], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
-    "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updated task fields and, when primaryEmployeeId is supplied, the complete primary/additional assignment roster. Removed employees are retained as Reassigned history and receive neutral in-app transfer notifications.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [], assignmentUpdate: { assignments: [], reassignedEmployees: [], newAssignments: [], notificationsCreated: 1 } }] } },
+    "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updates task fields and, when primaryEmployeeId is supplied, replaces the complete employee roster. Retained and new employees return to the assigned state (Upcoming or In Progress); removed employees are retained as Reassigned history and receive neutral in-app transfer notifications. Previous submissions remain in submission history, while the retained assignment's latest submission pointer is cleared for the new assignment cycle.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [], assignmentUpdate: { assignments: [], reassignedEmployees: [], newAssignments: [], notificationsCreated: 1 } }] } },
     "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission versions for the selected assignment, oldest first.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 1, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
-    "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission can be approved, rejected or returned to the same employee for revision. Rejection requires rejectionReason; request_revision requires revisionReason.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved" } }] } },
+    "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission can be approved or rejected. Rejection requires rejectionReason. Task reassignment is handled by PUT /task/admin/tasks/{taskId}.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved" } }] } },
     "GET /task/user/tasks": { method: "get", code: 200, description: "Tasks assigned to the authenticated employee that cover the selected calendar date, using cursor pagination. Only dateKey, limit and cursor are supported; status, search, fromDate and toDate are not accepted.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ dateKey: "2026-12-07", tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/user/tasks/{assignmentId}": { method: "get", code: 200, description: "Task assignment details. Reassigned records return a history summary without original task description or documents.", example: { status: 1, message: "Task details fetched successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [] }, canSubmit: true, isHistory: false, reassignmentMessage: null, latestSubmission: null }] } },
     "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission history for the authenticated user's own assignment.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
@@ -1077,16 +1075,19 @@ async function generateSwagger() {
   const nonPeopleEntries = pathEntries.filter(([path]) => !path.startsWith("/people-issues/"));
   generated.paths = Object.fromEntries([...nonPeopleEntries, ...peopleUserEntries, ...peopleAdminEntries]);
 
-  // Keep the Task Admin review action guidance visible at the operation level
-  // in Swagger so mobile developers can see which conditional fields to send.
+  // Keep the Task Admin review contract visible at the operation level in Swagger.
   const taskReviewOperation =
     generated.paths?.["/task/admin/assignments/{assignmentId}/review"]?.post;
   if (taskReviewOperation) {
     taskReviewOperation.description = [
-      "Action values and request fields:",
-      "- approved: approve the submission. Send submissionId and action only.",
-      "- rejected: reject the submission. Send submissionId, action and rejectionReason.",
-      "- request_revision: return the work to the same employee for correction. Send submissionId, action and revisionReason.",
+      "Required request fields:",
+      "- assignmentId (path): TaskAssignment._id from the task details assignments array, not Task._id.",
+      "- submissionId (body): _id of the latest Submitted TaskSubmission belonging to that assignment.",
+      "- action (body): completed/approved to approve, or rejected to reject.",
+      "- rejectionReason (body): required only when action is rejected. Use this exact field name.",
+      "- The API verifies that the submission belongs to the assignment and is still the latest unreviewed submission.",
+      "- Reassignment is separate and is performed through PUT /task/admin/tasks/{taskId}.",
+      "- Replace illustrative IDs with IDs copied from live API responses.",
     ].join("\n");
   }
 

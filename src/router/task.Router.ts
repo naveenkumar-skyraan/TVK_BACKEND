@@ -38,7 +38,7 @@ taskRouter.post(
   "/admin/users/profile",
   /* #swagger.tags = ['Task Admin'] */
   /* #swagger.summary = 'Get employee profile, task summary and filtered tasks' */
-  /* #swagger.description = 'Returns the selected employee profile, aggregate task summary and the profile-page task list in one response. The profile page supports only the visible status dropdown: All, Today, Completed, Upcoming, Re-assign and Rejected. Cursor pagination is available. No search or date-range filters are used on this screen.' */
+  /* #swagger.description = 'Returns the selected employee profile, aggregate task summary and the profile-page task list in one response. The profile page supports only the visible status dropdown: All, Today, Completed, Upcoming and Rejected. Cursor pagination is available. No search or date-range filters are used on this screen.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', status: 'All', cursor: null } } */
   authClass.authMiddelware,
@@ -138,10 +138,11 @@ taskRouter.get(
 taskRouter.post(
   "/admin/assignments/:assignmentId/review",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Approve, reject or request revision for the latest user task submission' */
+  /* #swagger.summary = 'Approve or reject the latest user task submission' */
+  /* #swagger.description = 'The assignmentId path parameter must be TaskAssignment._id from the assignments array, not Task._id. The body requires submissionId and action. submissionId must be the _id of the latest Submitted record belonging to that assignment. Send action=completed to approve, or action=rejected with rejectionReason to reject. Reassignment is handled separately by PUT /task/admin/tasks/:taskId. Replace the illustrative IDs below with IDs from your live API responses.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { submissionId: '64f000000000000000000030', action: 'completed' } } */
+  /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: 'COPY_ASSIGNMENT_ID_FROM_TASK_DETAILS', description: 'Use assignments[]._id from GET /task/admin/tasks/:taskId. Do not use task._id.' } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { submissionId: 'COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE', action: 'rejected', rejectionReason: 'The submitted proof does not match the assigned work.' } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.reviewSubmission

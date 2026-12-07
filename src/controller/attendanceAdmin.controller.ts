@@ -31,31 +31,23 @@ export class AttendanceAdminController {
     }
   };
 
-  downloadReport: RequestHandler = async (req, res) => {
+  reportFile: RequestHandler = async (req, res) => {
     try {
+      const downloadInput = req.query.download;
+      const downloadValue = downloadInput === undefined ? "false" : String(downloadInput).toLowerCase();
+      if (!["true", "false", "1", "0"].includes(downloadValue)) {
+        return res.status(400).json({ status: 0, message: "download must be true or false", data: [] });
+      }
+      const shouldDownload = downloadValue === "true" || downloadValue === "1";
       const pdf = await this.pdfService.readReport(req.params.reportId, req.query.expires, req.query.token);
       res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", 'attachment; filename="attendance-report.pdf"');
+      res.setHeader("Content-Disposition", `${shouldDownload ? "attachment" : "inline"}; filename="attendance-report.pdf"`);
       res.setHeader("Content-Length", String(pdf.length));
       res.setHeader("Cache-Control", "private, no-store");
       return res.status(200).send(pdf);
     } catch (error: any) {
       const status = /expired|invalid reportId|invalid or expired/i.test(error.message || "") ? 403 : 404;
-      return res.status(status).json({ status: 0, message: error.message || "Unable to download attendance report", data: [] });
-    }
-  };
-
-  previewFile: RequestHandler = async (req, res) => {
-    try {
-      const pdf = await this.pdfService.readReport(req.params.reportId, req.query.expires, req.query.token);
-      res.setHeader("Content-Type", "application/pdf");
-      res.setHeader("Content-Disposition", 'inline; filename="attendance-report.pdf"');
-      res.setHeader("Content-Length", String(pdf.length));
-      res.setHeader("Cache-Control", "private, no-store");
-      return res.status(200).send(pdf);
-    } catch (error: any) {
-      const status = /expired|invalid reportId|invalid or expired/i.test(error.message || "") ? 403 : 404;
-      return res.status(status).json({ status: 0, message: error.message || "Unable to preview attendance report", data: [] });
+      return res.status(status).json({ status: 0, message: error.message || "Unable to retrieve attendance report", data: [] });
     }
   };
 }

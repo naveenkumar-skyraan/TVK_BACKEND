@@ -2137,7 +2137,6 @@
                     "Today",
                     "Completed",
                     "Upcoming",
-                    "Re-assign",
                     "Rejected"
                   ],
                   "example": "All",
@@ -2177,7 +2176,6 @@
                     "taskSummary": {
                       "employeeCount": 2,
                       "completedCount": 1,
-                      "revisionRequestedCount": 0,
                       "statusCounts": {
                         "Upcoming": 0,
                         "In Progress": 1,
@@ -2682,7 +2680,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Updated task fields and, when primaryEmployeeId is supplied, the complete primary/additional assignment roster. Removed employees are retained as Reassigned history and receive neutral in-app transfer notifications.",
+            "description": "Updates task fields and, when primaryEmployeeId is supplied, replaces the complete employee roster. Retained and new employees return to the assigned state (Upcoming or In Progress); removed employees are retained as Reassigned history and receive neutral in-app transfer notifications. Previous submissions remain in submission history, while the retained assignment's latest submission pointer is cleared for the new assignment cycle.",
             "schema": {
               "type": "object",
               "example": {
@@ -2804,14 +2802,14 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Approve, reject or request revision for the latest user task submission",
+        "summary": "Approve or reject the latest user task submission",
         "parameters": [
           {
             "name": "assignmentId",
             "in": "path",
             "required": true,
             "type": "string",
-            "example": "64f000000000000000000020"
+            "example": "COPY_ASSIGNMENT_ID_FROM_TASK_DETAILS"
           },
           {
             "name": "body",
@@ -2819,43 +2817,46 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "submissionId",
+                "action"
+              ],
               "example": {
-                "submissionId": "64f000000000000000000030",
-                "action": "approved"
+                "submissionId": "COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE",
+                "action": "rejected",
+                "rejectionReason": "The submitted proof does not match the assigned work."
               },
               "properties": {
                 "submissionId": {
                   "type": "string",
-                  "example": "64f000000000000000000030"
+                  "description": "Required. The _id of the latest Submitted record belonging to the assignment in the URL.",
+                  "example": "COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE"
                 },
                 "action": {
                   "type": "string",
                   "enum": [
+                    "approve",
                     "approved",
-                    "rejected",
-                    "request_revision"
+                    "completed",
+                    "reject",
+                    "rejected"
                   ],
-                  "example": "approved",
-                  "description": "Use approved to approve, rejected to reject, or request_revision to send the work back to the same employee."
+                  "description": "Required. Use approved/completed to approve and complete the task; use rejected to reject the submission.",
+                  "example": "rejected"
                 },
                 "rejectionReason": {
                   "type": "string",
-                  "description": "Send only when action is rejected. Required for rejection.",
+                  "description": "Required only when action is rejected. This is the only accepted field name for the rejection reason.",
                   "example": "The submitted proof is unclear."
-                },
-                "revisionReason": {
-                  "type": "string",
-                  "description": "Send only when action is request_revision. Required for revision requests.",
-                  "example": "Please attach a clearer photograph."
                 }
               }
             },
-            "description": "For approved, send only submissionId and action. For rejected, also send rejectionReason. For request_revision, also send revisionReason."
+            "description": "Required: submissionId and action. The assignmentId path value must be TaskAssignment._id from the task details response, not Task._id. submissionId must be the latest Submitted TaskSubmission._id for that assignment. Approve with action='completed' (or 'approved'). Reject with action='rejected' and rejectionReason. Reassignment is handled separately by PUT /task/admin/tasks/{taskId}. Example IDs are placeholders; replace them with IDs returned by your live API responses."
           }
         ],
         "responses": {
           "200": {
-            "description": "The latest submission can be approved, rejected or returned to the same employee for revision. Rejection requires rejectionReason; request_revision requires revisionReason.",
+            "description": "The latest submission can be approved or rejected. Rejection requires rejectionReason. Task reassignment is handled by PUT /task/admin/tasks/{taskId}.",
             "schema": {
               "type": "object",
               "example": {
@@ -2892,7 +2893,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Action values and request fields:\n- approved: approve the submission. Send submissionId and action only.\n- rejected: reject the submission. Send submissionId, action and rejectionReason.\n- request_revision: return the work to the same employee for correction. Send submissionId, action and revisionReason."
+        "description": "Required request fields:\n- assignmentId (path): TaskAssignment._id from the task details assignments array, not Task._id.\n- submissionId (body): _id of the latest Submitted TaskSubmission belonging to that assignment.\n- action (body): completed/approved to approve, or rejected to reject.\n- rejectionReason (body): required only when action is rejected. Use this exact field name.\n- The API verifies that the submission belongs to the assignment and is still the latest unreviewed submission.\n- Reassignment is separate and is performed through PUT /task/admin/tasks/{taskId}.\n- Replace illustrative IDs with IDs copied from live API responses."
       }
     },
     "/task/user/tasks": {
@@ -4010,7 +4011,7 @@
         "tags": [
           "Attendance Admin"
         ],
-        "summary": "Generate an attendance PDF and return absolute preview and download URLs",
+        "summary": "Generate an attendance PDF and return one signed file URL",
         "parameters": [
           {
             "name": "body",
@@ -4025,16 +4026,12 @@
                 },
                 "reportType": {
                   "type": "string",
-                  "example": "monthly",
+                  "example": "daily",
                   "description": "Values: daily, monthly, yearly, custom."
                 },
-                "month": {
-                  "type": "number",
-                  "example": 12
-                },
-                "year": {
-                  "type": "number",
-                  "example": 2026
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-07"
                 }
               }
             }
@@ -4051,8 +4048,7 @@
                 "data": [
                   {
                     "reportId": "b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3",
-                    "previewUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/preview?expires=1796500000&token=SIGNED_TOKEN",
-                    "downloadUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/download?expires=1796500000&token=SIGNED_TOKEN",
+                    "fileUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/file?expires=1796500000&token=SIGNED_TOKEN",
                     "expiresAt": 1796500000,
                     "expiresInSeconds": 1800,
                     "mimeType": "application/pdf"
@@ -4078,12 +4074,12 @@
         ]
       }
     },
-    "/attendance/admin/reports/{reportId}/preview": {
+    "/attendance/admin/reports/{reportId}/file": {
       "get": {
         "tags": [
           "Attendance Admin"
         ],
-        "summary": "Open the generated PDF inline using its signed URL",
+        "summary": "Preview or download the generated attendance PDF",
         "produces": [
           "application/pdf"
         ],
@@ -4105,11 +4101,19 @@
             "in": "query",
             "required": true,
             "type": "string"
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "example": false,
+            "description": "Set true to download; omit or set false to preview inline."
           }
         ],
         "responses": {
           "200": {
-            "description": "PDF preview.",
+            "description": "Attendance PDF file.",
             "schema": {
               "type": "file"
             }
@@ -4117,49 +4121,8 @@
           "503": {
             "description": "Service Unavailable"
           }
-        }
-      }
-    },
-    "/attendance/admin/reports/{reportId}/download": {
-      "get": {
-        "tags": [
-          "Attendance Admin"
-        ],
-        "summary": "Download the generated PDF using its signed URL",
-        "produces": [
-          "application/pdf"
-        ],
-        "parameters": [
-          {
-            "name": "reportId",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "expires",
-            "in": "query",
-            "required": true,
-            "type": "integer"
-          },
-          {
-            "name": "token",
-            "in": "query",
-            "required": true,
-            "type": "string"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "PDF download.",
-            "schema": {
-              "type": "file"
-            }
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        }
+        },
+        "security": []
       }
     },
     "/notes/create": {

@@ -156,12 +156,43 @@ export class TaskController {
   };
 
   reviewSubmission: RequestHandler = async (req, res) => {
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+      ? req.body
+      : {};
+    const allowedFields = new Set(["submissionId", "action", "rejectionReason"]);
+    const unsupportedFields = Object.keys(body).filter((field) => !allowedFields.has(field));
+    if (unsupportedFields.length) {
+      return res.status(400).json({
+        status: 0,
+        message: `Unsupported request field(s): ${unsupportedFields.join(", ")}. Allowed fields: submissionId, action, rejectionReason.`,
+        data: [],
+      });
+    }
+
+    const submissionId = String(body.submissionId || "").trim();
+    const action = String(body.action || "").trim();
+    const rejectionReason = String(body.rejectionReason || "").trim();
+
+    if (!submissionId) {
+      return res.status(400).json({
+        status: 0,
+        message: "submissionId is required. Send the _id of the latest submission being reviewed.",
+        data: [],
+      });
+    }
+    if (!action) {
+      return res.status(400).json({
+        status: 0,
+        message: "action is required. Use completed to approve or rejected to reject the submission.",
+        data: [],
+      });
+    }
+
     const result = await this.taskService.reviewSubmission(
-      req.params.assignmentId,
-      String(req.body.submissionId || ""),
-      String(req.body.action || ""),
-      String(req.body.rejectionReason || ""),
-      String(req.body.revisionReason || ""),
+      String(req.params.assignmentId || "").trim(),
+      submissionId,
+      action,
+      rejectionReason,
       req.user!.id
     );
     return res.status(result.status ? 200 : 400).json(result);

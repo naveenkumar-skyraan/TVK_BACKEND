@@ -6,6 +6,7 @@ import { AttendancePolicyService } from "./attendancePolicy.service.js";
 import { getAttendanceDayStatus, getAttendanceDayClassification } from "../helper/attendanceDay.js";
 import { getIstDateKey, isValidDateKey, getMonthDateKeys } from "../helper/istDate.js";
 import { decodeListCursor, encodeListCursor } from "../helper/cursorPagination.js";
+import { resolveAttendanceReportPeriod } from "../helper/attendanceReportDate.helper.js";
 
 const ok = (message: string, data: any = {}) => ({ status: 1, message, data: Array.isArray(data) ? data : [data] });
 const fail = (message: string, data: any = []) => ({ status: 0, message, data: Array.isArray(data) ? data : [data] });
@@ -91,55 +92,154 @@ export class AttendanceAdminService {
   }
 
   async reportData(input: any) {
-    const { employeeId, reportType } = input || {};
+    const { employeeId } = input || {};
     if (!validId(employeeId)) throw new Error("Provide a valid employeeId");
-    const employee: any = await UserSchema.findOne({ _id: employeeId, role: "User", s_delete: { $ne: 1 } }).select("name employeeCode image mobile").lean();
+    const employee: any = await UserSchema.findOne({ _id: employeeId, role: "User", s_delete: { $ne: 1 } })
+      .select("name employeeCode image mobile userRole").lean();
     if (!employee) throw new Error("Active employee was not found");
-    const type = String(reportType || "").toLowerCase();
-    if (!["daily", "monthly", "yearly", "custom"].includes(type)) throw new Error("reportType must be daily, monthly, yearly or custom");
-    let startDate: string; let endDate: string;
-    const todayKey = getIstDateKey();
-    if (type === "daily") startDate = endDate = String(input.dateKey || input.date || "");
-    else if (type === "monthly") {
-      const y = Number(input.year), m = Number(input.month);
-      if (!Number.isInteger(y) || y < 2000 || y > 2100 || !Number.isInteger(m) || m < 1 || m > 12) throw new Error("Provide a valid month and year");
-      startDate = `${y}-${String(m).padStart(2,"0")}-01`;
-      const calendarMonthEnd = getMonthDateKeys(y,m).at(-1)!;
-      if (startDate > todayKey) throw new Error("A monthly report cannot be generated for a future month");
-      // For the current month, include dates only through today. Past months remain complete.
-      endDate = calendarMonthEnd > todayKey ? todayKey : calendarMonthEnd;
-    } else if (type === "yearly") {
-      const y = Number(input.year);
-      if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new Error("Provide a valid year");
-      startDate = `${y}-01-01`;
-      const calendarYearEnd = `${y}-12-31`;
-      if (startDate > todayKey) throw new Error("A yearly report cannot be generated for a future year");
-      // For the current year, include January 1 through today only. Past years remain complete.
-      endDate = calendarYearEnd > todayKey ? todayKey : calendarYearEnd;
-    } else { startDate = String(input.startDate || ""); endDate = String(input.endDate || ""); }
-    if (!isValidDateKey(startDate) || !isValidDateKey(endDate) || startDate > endDate) throw new Error("Provide a valid date range; start date must not be after end date");
-    const span = Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000) + 1;
-    if (span > 366) throw new Error("A report cannot exceed 366 days");
-    const records: any[] = await AttendanceModel.find({ employeeId: new mongoose.Types.ObjectId(employeeId), dateKey: { $gte: startDate, $lte: endDate } }).sort({ dateKey: 1 }).lean();
-    const recordMap = new Map(records.map((r) => [r.dateKey, r]));
-    const days = [];
+
+    const generatedAt = Date.now();
+    const period = resolveAttendanceReportPeriod(input, generatedAt);
+    const { reportType, startDate, endDate, todayDateKey } = period;
+
+    // The database query is bounded by the resolved period. Future calendar dates
+    // are never queried and never materialized as empty "upcoming" table rows.
+    const records: any[] = await AttendanceModel.find({
+      employeeId: new mongoose.Types.ObjectId(employeeId),
+      dateKey: { $gte: startDate, $lte: endDate },
+    }).sort({ dateKey: 1 }).lean();
+    const recordMap = new Map(records.map((record) => [record.dateKey, record]));
     const policyTimeline = await this.policies.loadTimeline(employeeId, endDate);
-    let presentDays=0, absentDays=0, holidayDays=0, totalWorkingMilliseconds=0, totalBreakMilliseconds=0;
-    for (let t=Date.parse(`${startDate}T00:00:00Z`); t<=Date.parse(`${endDate}T00:00:00Z`); t+=86400000) {
-      const dateKey = new Date(t).toISOString().slice(0,10);
+
+    const days: any[] = [];
+    let presentDays = 0;
+    let absentDays = 0;
+    let weeklyOffDays = 0;
+    let currentDays = 0;
+    let holidayWorkedDays = 0;
+    let totalWorkingMilliseconds = 0;
+    let totalBreakMilliseconds = 0;
+    const now = generatedAt;
+
+    for (let timestamp = Date.parse(`${startDate}T00:00:00.000Z`);
+      timestamp <= Date.parse(`${endDate}T00:00:00.000Z`);
+      timestamp += 86400000) {
+      const dateKey = new Date(timestamp).toISOString().slice(0, 10);
+      // Defensive assertion: this should be impossible after period resolution.
+      if (dateKey > endDate || dateKey > todayDateKey) continue;
+
       const policy = policyTimeline.resolve(dateKey);
+      const classification = getAttendanceDayClassification(dateKey, policy);
       const record: any = recordMap.get(dateKey);
-      const sessions = record?.sessions || [];
-      const isClockedIn = record?.currentStatus === "CLOCKED_IN" && sessions.some((s:any)=>s.clockOutAt===undefined);
-      const status = getAttendanceDayStatus(dateKey,sessions,isClockedIn,getIstDateKey(),policy);
-      const classification = getAttendanceDayClassification(dateKey,policy);
-      let work=0, breaks=0, previousOut: number|null=null;
-      for (const s of sessions) { const end = s.clockOutAt ?? Date.now(); work += Math.max(0,end-s.clockInAt); if(previousOut!==null && s.clockInAt>previousOut) breaks += s.clockInAt-previousOut; previousOut=s.clockOutAt ?? null; }
-      if (sessions.length) presentDays++; else if(status === "ABSENT") absentDays++;
-      if(classification.isHoliday) holidayDays++;
-      totalWorkingMilliseconds+=work; totalBreakMilliseconds+=breaks;
-      days.push({ dateKey, dayOfWeek: classification.dayOfWeek, attendanceStatus: status, dayType: classification.isHoliday?"HOLIDAY":"WORKING_DAY", sessionCount:sessions.length, sessions, workingMilliseconds:work, breakMilliseconds:breaks, workingDuration:duration(work), breakDuration:duration(breaks), shiftStartTime:policy.shiftStartTime, shiftEndTime:policy.shiftEndTime });
+      const sessions = Array.isArray(record?.sessions) ? [...record.sessions].sort((a: any, b: any) => Number(a.clockInAt) - Number(b.clockInAt)) : [];
+      const isClockedIn = record?.currentStatus === "CLOCKED_IN" && sessions.some((session: any) => session.clockOutAt === undefined);
+      const attendanceStatus = getAttendanceDayStatus(dateKey, sessions, isClockedIn, todayDateKey, policy, now);
+
+      let workingMilliseconds = 0;
+      let breakMilliseconds = 0;
+      let previousClockOutAt: number | null = null;
+      for (const session of sessions) {
+        const clockInAt = Number(session.clockInAt);
+        const clockOutAt = session.clockOutAt === undefined ? now : Number(session.clockOutAt);
+        if (!Number.isFinite(clockInAt) || !Number.isFinite(clockOutAt) || clockOutAt < clockInAt) continue;
+        if (previousClockOutAt !== null && clockInAt > previousClockOutAt) breakMilliseconds += clockInAt - previousClockOutAt;
+        workingMilliseconds += clockOutAt - clockInAt;
+        previousClockOutAt = session.clockOutAt === undefined ? null : clockOutAt;
+      }
+
+      const hasAttendance = sessions.length > 0;
+      if (hasAttendance) {
+        presentDays += 1;
+        if (classification.isHoliday) holidayWorkedDays += 1;
+      } else if (attendanceStatus === "ABSENT") {
+        absentDays += 1;
+      } else if (classification.isHoliday) {
+        weeklyOffDays += 1;
+      } else if (attendanceStatus === "CURRENT") {
+        currentDays += 1;
+      }
+      totalWorkingMilliseconds += workingMilliseconds;
+      totalBreakMilliseconds += breakMilliseconds;
+
+      const firstClockInAt = sessions.length ? Number(sessions[0].clockInAt) : null;
+      const lastSession = sessions.length ? sessions[sessions.length - 1] : null;
+      const lastClockOutAt = lastSession && lastSession.clockOutAt !== undefined ? Number(lastSession.clockOutAt) : null;
+      days.push({
+        dateKey,
+        dayOfWeek: classification.dayOfWeek,
+        dayOfWeekShort: classification.dayOfWeek.slice(0, 3),
+        attendanceStatus: attendanceStatus.toLowerCase(),
+        dayType: classification.isHoliday ? "weekly_off" : "working_day",
+        isWeeklyOff: classification.isHoliday,
+        weeklyOffName: classification.holidayName,
+        hasAttendance,
+        isClockedIn,
+        sessionCount: sessions.length,
+        sessions,
+        firstClockInAt,
+        lastClockOutAt,
+        workingMilliseconds,
+        breakMilliseconds,
+        workingDuration: duration(workingMilliseconds),
+        breakDuration: duration(breakMilliseconds),
+        shiftStartTime: policy.shiftStartTime,
+        shiftEndTime: policy.shiftEndTime,
+      });
     }
-    return { employee, reportType:type, startDate, endDate, generatedAt:Date.now(), timezone:"Asia/Kolkata", totalDays:span, presentDays, absentDays, holidayDays, totalWorkingMilliseconds, totalBreakMilliseconds, totalWorkingDuration:duration(totalWorkingMilliseconds), totalBreakDuration:duration(totalBreakMilliseconds), days };
+
+    const totalDays = days.length;
+    const workingDays = days.filter((day) => !day.isWeeklyOff || day.hasAttendance).length;
+    const scheduledDaysWithOutcome = days.filter((day) => !day.isWeeklyOff && day.attendanceStatus !== "current").length;
+    const attendedScheduledDays = days.filter((day) => !day.isWeeklyOff && day.hasAttendance).length;
+    const attendanceRate = scheduledDaysWithOutcome > 0 ? Math.min(100, Math.round((attendedScheduledDays / scheduledDaysWithOutcome) * 100)) : 0;
+    const monthlyMap = new Map<string, any>();
+    for (const day of days) {
+      const key = day.dateKey.slice(0, 7);
+      if (!monthlyMap.has(key)) monthlyMap.set(key, { monthKey: key, monthLabel: new Date(`${key}-01T00:00:00Z`).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" }), presentDays: 0, absentDays: 0, workingDays: 0, weeklyOffDays: 0, workingMilliseconds: 0, breakMilliseconds: 0 });
+      const item = monthlyMap.get(key);
+      if (day.isWeeklyOff && !day.hasAttendance) item.weeklyOffDays++;
+      else item.workingDays++;
+      if (day.hasAttendance) item.presentDays++;
+      else if (day.attendanceStatus === "absent") item.absentDays++;
+      item.workingMilliseconds += day.workingMilliseconds;
+      item.breakMilliseconds += day.breakMilliseconds;
+    }
+    const months = [...monthlyMap.values()].map((month) => ({
+      ...month,
+      workingDuration: duration(month.workingMilliseconds),
+      breakDuration: duration(month.breakMilliseconds),
+    }));
+
+    return {
+      employee: {
+        id: String(employee._id),
+        name: employee.name || "",
+        employeeCode: employee.employeeCode || null,
+        userRole: employee.userRole,
+        image: employee.image || null,
+      },
+      reportType,
+      startDate,
+      endDate,
+      todayDateKey,
+      generatedAt,
+      timezone: "Asia/Kolkata",
+      totalDays,
+      workingDays,
+      presentDays,
+      absentDays,
+      weeklyOffDays,
+      currentDays,
+      holidayWorkedDays,
+      attendanceRate,
+      totalWorkingMilliseconds,
+      totalBreakMilliseconds,
+      totalWorkingDuration: duration(totalWorkingMilliseconds),
+      totalBreakDuration: duration(totalBreakMilliseconds),
+      averageWorkingMilliseconds: presentDays ? Math.round(totalWorkingMilliseconds / presentDays) : 0,
+      averageBreakMilliseconds: presentDays ? Math.round(totalBreakMilliseconds / presentDays) : 0,
+      days,
+      months,
+    };
   }
 }

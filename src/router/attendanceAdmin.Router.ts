@@ -52,34 +52,26 @@ router.post(
 router.post(
   "/reports/preview",
   /* #swagger.tags = ['Attendance Admin'] */
-  /* #swagger.summary = 'Generate an attendance PDF and return absolute preview and download URLs' */
+  /* #swagger.summary = 'Generate an attendance PDF and return one signed file URL' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', reportType: 'monthly', month: 12, year: 2026 } } */
+  /* #swagger.description = 'daily: dateKey. monthly: month and year. yearly: year. custom: startDate and endDate. Current month/year reports stop at today (Asia/Kolkata); future dates are rejected.' */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', reportType: 'daily', dateKey: '2026-12-07' } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   controller.previewReport
 );
 
 router.get(
-  "/reports/:reportId/preview",
+  "/reports/:reportId/file",
   /* #swagger.tags = ['Attendance Admin'] */
-  /* #swagger.summary = 'Open the generated PDF inline using its signed URL' */
+  /* #swagger.summary = 'Preview or download the generated attendance PDF' */
   /* #swagger.parameters['reportId'] = { in: 'path', required: true, type: 'string' } */
-  /* #swagger.parameters['expires'] = { in: 'query', required: true, type: 'integer', description: 'Signed URL expiration time in Unix seconds' } */
-  /* #swagger.parameters['token'] = { in: 'query', required: true, type: 'string', description: 'HMAC signature returned by the report generation API' } */
+  /* #swagger.parameters['expires'] = { in: 'query', required: true, type: 'integer' } */
+  /* #swagger.parameters['token'] = { in: 'query', required: true, type: 'string' } */
+  /* #swagger.parameters['download'] = { in: 'query', required: false, type: 'boolean', default: false, description: 'Set true to download; omit or set false to preview inline.' } */
   /* #swagger.produces = ['application/pdf'] */
-  controller.previewFile
-);
-
-router.get(
-  "/reports/:reportId/download",
-  /* #swagger.tags = ['Attendance Admin'] */
-  /* #swagger.summary = 'Download the generated PDF using its signed URL' */
-  /* #swagger.parameters['reportId'] = { in: 'path', required: true, type: 'string' } */
-  /* #swagger.parameters['expires'] = { in: 'query', required: true, type: 'integer', description: 'Signed URL expiration time in Unix seconds' } */
-  /* #swagger.parameters['token'] = { in: 'query', required: true, type: 'string', description: 'HMAC signature returned by the report generation API' } */
-  /* #swagger.produces = ['application/pdf'] */
-  controller.downloadReport
+  /* #swagger.security = [] */
+  controller.reportFile
 );
 
 export default router;
