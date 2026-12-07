@@ -94,7 +94,8 @@ taskRouter.get(
 taskRouter.get(
   "/admin/tasks/:taskId",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Get task details, assignments and submission status for admin' */
+  /* #swagger.summary = 'Get task details with primary/additional employee IDs and names' */
+  /* #swagger.description = 'assignmentConfig contains primaryEmployee: { employeeId, name } and additionalEmployees: [{ employeeId, name }]. Each employee ID is paired with its name once; use assignments for assignment status and transfer history.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
   authClass.authMiddelware,
@@ -151,12 +152,13 @@ taskRouter.post(
 taskRouter.get(
   "/user/tasks",
   /* #swagger.tags = ['Task User'] */
-  /* #swagger.summary = 'List tasks assigned to the authenticated user with cursor pagination' */
-  /* #swagger.parameters['status'] = { in: 'query', required: false, type: 'string', default: 'All', enum: ['All', 'Today', 'Upcoming', 'In Progress', 'Submitted', 'Completed', 'Rejected', 'Re-assign', 'History'] } */
-  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
-  /* #swagger.parameters['search'] = { in: 'query', required: false, type: 'string', default: 'road' } */
-  /* #swagger.parameters['fromDate'] = { in: 'query', required: false, type: 'string', default: '2026-12-01' } */
-  /* #swagger.parameters['toDate'] = { in: 'query', required: false, type: 'string', default: '2026-12-31' } */
+  /* #swagger.summary = 'List the authenticated user’s tasks for one selected calendar date' */
+  /* #swagger.description = 'Returns tasks assigned to the authenticated employee whose assignment period covers dateKey. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported.' */
+  /* #swagger.parameters['dateKey'] = { in: 'query', required: true, type: 'string', example: '2026-12-07', description: 'Required selected calendar date in IST (YYYY-MM-DD). No default date is applied.' } */
+  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', example: 10, description: 'Number of tasks per page; defaults to 10 and is capped at 100.' } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', example: '', description: 'Opaque cursor from pagination.nextCursor. Omit on the first request.' } */
+  /* #swagger.responses[200] = { description: 'Tasks assigned to the authenticated employee that cover the selected date, using cursor pagination.', schema: { type: 'object', example: { status: 1, message: 'Your tasks fetched successfully', data: [{ dateKey: '2026-12-07', tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } } } */
+  /* #swagger.responses[400] = { description: 'dateKey is missing/invalid or an unsupported query parameter was supplied.' } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   authClass.authMiddelware,
   requireTaskEmployee,

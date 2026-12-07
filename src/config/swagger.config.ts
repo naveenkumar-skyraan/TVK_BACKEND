@@ -59,6 +59,8 @@ async function generateSwagger() {
 
       if (path.startsWith("/task/admin/")) operation.tags = ["Task Admin"];
       else if (path.startsWith("/task/")) operation.tags = ["Task User"];
+      else if (path.startsWith("/attendance/admin/")) operation.tags = ["Attendance Admin"];
+      else if (path.startsWith("/attendance/user/")) operation.tags = ["Attendance User"];
       else if (path.startsWith("/people-issues/admin/"))
         operation.tags = ["People Issues Admin"];
       else if (path.startsWith("/people-issues/"))
@@ -148,6 +150,388 @@ async function generateSwagger() {
         }
       }
     }
+  }
+
+  // Guarantee every attendance endpoint is documented and explicitly tagged.
+  // This also keeps the generated Swagger UI out of the implicit "default" group.
+  const ensureAttendanceOperation = (
+    path: string,
+    method: "post" | "get",
+    tag: "Attendance User" | "Attendance Admin",
+    summary: string,
+    parameters: any[] = [],
+    produces?: string[],
+  ) => {
+    generated.paths ||= {};
+    generated.paths[path] ||= {};
+    generated.paths[path][method] ||= {
+      tags: [tag],
+      summary,
+      parameters,
+      responses: { "200": { description: "Successful response" } },
+    };
+    const operation = generated.paths[path][method];
+    operation.tags = [tag];
+    operation.summary ||= summary;
+    if (parameters.length && !operation.parameters?.length) operation.parameters = parameters;
+    if (produces) operation.produces = produces;
+  };
+  const body = (schema: any) => [{ name: "body", in: "body", required: true, schema }];
+  const stringPath = [{ name: "reportId", in: "path", required: true, type: "string" }];
+  const signedQuery = [
+    ...stringPath,
+    { name: "expires", in: "query", required: true, type: "integer" },
+    { name: "token", in: "query", required: true, type: "string" },
+  ];
+  ensureAttendanceOperation("/attendance/user/status", "post", "Attendance User", "Get the authenticated employee attendance status");
+  ensureAttendanceOperation("/attendance/user/timings", "post", "Attendance User", "Record employee clock-in or clock-out", body({ type: "object", properties: { action: { type: "string", enum: ["CLOCK_IN", "CLOCK_OUT"] } }, required: ["action"] }));
+  ensureAttendanceOperation("/attendance/user/month-summary", "post", "Attendance User", "Get the authenticated employee monthly attendance calendar and summary", body({ type: "object", properties: { year: { type: "integer", example: 2026 }, month: { type: "integer", example: 12 } }, required: ["year", "month"] }));
+  ensureAttendanceOperation("/attendance/user/day-details", "post", "Attendance User", "Get the authenticated employee attendance details for a date", body({ type: "object", properties: { dateKey: { type: "string", example: "2026-12-05" } }, required: ["dateKey"] }));
+  ensureAttendanceOperation("/attendance/admin/list", "post", "Attendance Admin", "List employee attendance for an admin-selected date using cursor pagination", body({ type: "object", properties: { dateKey: { type: "string", example: "2026-12-05" }, status: { type: "string", enum: ["all", "present", "absent"], example: "all", description: "all = employees with a meaningful working-day status; present = employees with at least one clock-in session; absent = past scheduled working days with no attendance after shift end. Employees with no attendance on a configured weekly holiday are omitted." }, limit: { type: "integer", example: 20 }, cursor: { type: "string", nullable: true }, search: { type: "string" } } }));
+  ensureAttendanceOperation("/attendance/admin/month-summary", "post", "Attendance Admin", "Get the selected employee monthly attendance calendar and summary", body({ type: "object", properties: { employeeId: { type: "string" }, year: { type: "integer", example: 2026 }, month: { type: "integer", example: 12 } }, required: ["employeeId", "year", "month"] }));
+  ensureAttendanceOperation("/attendance/admin/day-details", "post", "Attendance Admin", "Get the selected employee attendance details for a date", body({ type: "object", properties: { employeeId: { type: "string" }, dateKey: { type: "string", example: "2026-12-05" } }, required: ["employeeId", "dateKey"] }));
+  ensureAttendanceOperation("/attendance/admin/reports/preview", "post", "Attendance Admin", "Generate an attendance PDF and return absolute preview and download URLs", body({ type: "object", properties: { employeeId: { type: "string" }, reportType: { type: "string", enum: ["daily", "monthly", "yearly", "custom"] }, date: { type: "string" }, month: { type: "integer" }, year: { type: "integer" }, startDate: { type: "string" }, endDate: { type: "string" } }, required: ["employeeId", "reportType"] }));
+  ensureAttendanceOperation("/attendance/admin/reports/{reportId}/preview", "get", "Attendance Admin", "Open the generated PDF inline using its signed URL", signedQuery, ["application/pdf"]);
+  ensureAttendanceOperation("/attendance/admin/reports/{reportId}/download", "get", "Attendance Admin", "Download the generated PDF using its signed URL", signedQuery, ["application/pdf"]);
+
+  // Attendance API response examples and status documentation.
+  // Kept here (rather than only in swagger-output.json) so every Swagger
+  // regeneration preserves the documented 200 responses.
+  const setAttendance200 = (
+    path: string,
+    method: "post" | "get",
+    description: string,
+    example?: any,
+    binary = false,
+  ) => {
+    const operation = generated.paths?.[path]?.[method];
+    if (!operation) return;
+    operation.responses ||= {};
+    operation.responses["200"] = binary
+      ? {
+          description,
+          schema: { type: "file" },
+        }
+      : {
+          description,
+          schema: {
+            type: "object",
+            example,
+          },
+        };
+  };
+
+  const employeeExample = {
+    employeeId: "64f000000000000000000001",
+    name: "Employee A",
+    image: "employee-image.jpg",
+    employeeCode: "TVK001",
+  };
+  const policyExample = {
+    scopeType: "GLOBAL",
+    scopeKey: "GLOBAL",
+    effectiveFrom: "2000-01-01",
+    sundayOff: true,
+    saturdayOffOccurrences: [1, 2, 3, 4, 5],
+    shiftStartTime: "09:00",
+    shiftEndTime: "18:00",
+    priority: 0,
+  };
+
+  setAttendance200(
+    "/attendance/user/status",
+    "post",
+    "Attendance status.",
+    {
+      status: 1,
+      message: "Current attendance status fetched successfully",
+      data: [{
+        currentStatus: "clocked_out",
+        isClockedIn: false,
+        activeClockInAt: null,
+        elapsedMilliseconds: 0,
+        activeDateKey: null,
+        lastActionAt: null,
+        shiftStartTime: "09:00",
+        shiftEndTime: "18:00",
+        scheduledAutoClockOutAt: 1796128200000,
+        attendancePolicy: policyExample,
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/user/timings",
+    "post",
+    "Attendance timing recorded.",
+    {
+      status: 1,
+      message: "Clock-in recorded successfully",
+      data: [{
+        action: "CLOCK_IN",
+        timestamp: 1796115600000,
+        dateKey: "2026-12-01",
+        currentStatus: "clocked_in",
+        isClockedIn: true,
+        autoClockOutAt: 1796128200000,
+        shiftEndTime: "18:00",
+        attendancePolicy: policyExample,
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/user/month-summary",
+    "post",
+    "Monthly attendance summary.",
+    {
+      status: 1,
+      message: "Monthly attendance fetched successfully",
+      data: [{
+        year: 2026,
+        month: 12,
+        timezone: "Asia/Kolkata",
+        totalDays: 31,
+        presentDays: 1,
+        absentDays: 3,
+        holidayDays: 8,
+        holidayAttendanceDays: 0,
+        currentDays: 0,
+        upcomingDays: 19,
+        totalWorkingMilliseconds: 28800000,
+        totalBreakMilliseconds: 0,
+        totalWorkingDuration: "8h 00m",
+        totalBreakDuration: "0h 00m",
+        days: [
+          {
+            dateKey: "2026-12-01",
+            dayOfWeek: "TUESDAY",
+            isCurrentDate: false,
+            attendanceStatus: "present",
+            dayType: "WORKING_DAY",
+            hasAttendance: true,
+            isClockedIn: false,
+            isHoliday: false,
+            holidayType: null,
+            holidayName: null,
+            saturdayOccurrence: null,
+            shiftStartTime: "09:00",
+            shiftEndTime: "18:00",
+            sessionCount: 1,
+            workingMilliseconds: 28800000,
+            breakMilliseconds: 0,
+          },
+          {
+            dateKey: "2026-12-05",
+            dayOfWeek: "SATURDAY",
+            isCurrentDate: false,
+            attendanceStatus: "holiday",
+            dayType: "HOLIDAY",
+            hasAttendance: false,
+            isClockedIn: false,
+            isHoliday: true,
+            holidayType: "WEEKLY_OFF",
+            holidayName: "Saturday",
+            saturdayOccurrence: 1,
+            shiftStartTime: "09:00",
+            shiftEndTime: "18:00",
+            sessionCount: 0,
+            workingMilliseconds: 0,
+            breakMilliseconds: 0,
+          },
+        ],
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/user/day-details",
+    "post",
+    "Daily attendance details.",
+    {
+      status: 1,
+      message: "Attendance day details fetched successfully",
+      data: [{
+        dateKey: "2026-12-01",
+        timezone: "Asia/Kolkata",
+        currentStatus: "clocked_out",
+        attendanceStatus: "present",
+        dayType: "WORKING_DAY",
+        hasAttendance: true,
+        isHoliday: false,
+        holidayType: null,
+        holidayName: null,
+        dayOfWeek: "TUESDAY",
+        saturdayOccurrence: null,
+        shiftStartTime: "09:00",
+        shiftEndTime: "18:00",
+        scheduledAutoClockOutAt: 1796128200000,
+        sessions: [{
+          clockInAt: 1796115600000,
+          clockOutAt: 1796144400000,
+          isActive: false,
+          autoClockedOut: false,
+          durationMilliseconds: 28800000,
+          duration: "8h 00m",
+        }],
+        sessionCount: 1,
+        workingMilliseconds: 28800000,
+        breakMilliseconds: 0,
+        workingDuration: "8h 00m",
+        breakDuration: "0h 00m",
+      }],
+    },
+  );
+
+  setAttendance200(
+    "/attendance/admin/list",
+    "post",
+    "Employee attendance list.",
+    {
+      status: 1,
+      message: "Admin attendance list fetched successfully",
+      data: [{
+        dateKey: "2026-12-04",
+        status: "all",
+        employees: [{
+          ...employeeExample,
+          attendanceStatus: "absent",
+          dayType: "WORKING_DAY",
+          hasAttendance: false,
+          isClockedIn: false,
+          sessionCount: 0,
+          clockInAt: null,
+          clockOutAt: null,
+          workingMilliseconds: 0,
+          workingDuration: "0h 00m",
+        }],
+        pagination: {
+          limit: 20,
+          hasNextPage: false,
+          nextCursor: null,
+        },
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/admin/month-summary",
+    "post",
+    "Employee monthly attendance summary.",
+    {
+      status: 1,
+      message: "Employee monthly attendance fetched successfully",
+      data: [{
+        employee: employeeExample,
+        year: 2026,
+        month: 12,
+        timezone: "Asia/Kolkata",
+        totalDays: 31,
+        presentDays: 1,
+        absentDays: 3,
+        holidayDays: 8,
+        holidayAttendanceDays: 0,
+        currentDays: 0,
+        upcomingDays: 19,
+        totalWorkingMilliseconds: 28800000,
+        totalBreakMilliseconds: 0,
+        totalWorkingDuration: "8h 00m",
+        totalBreakDuration: "0h 00m",
+        days: [{
+          dateKey: "2026-12-01",
+          dayOfWeek: "TUESDAY",
+          attendanceStatus: "present",
+          dayType: "WORKING_DAY",
+          hasAttendance: true,
+          sessionCount: 1,
+          workingMilliseconds: 28800000,
+          breakMilliseconds: 0,
+        }],
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/admin/day-details",
+    "post",
+    "Employee daily attendance details.",
+    {
+      status: 1,
+      message: "Employee attendance details fetched successfully",
+      data: [{
+        employee: employeeExample,
+        dateKey: "2026-12-01",
+        timezone: "Asia/Kolkata",
+        currentStatus: "clocked_out",
+        attendanceStatus: "present",
+        dayType: "WORKING_DAY",
+        hasAttendance: true,
+        isHoliday: false,
+        shiftStartTime: "09:00",
+        shiftEndTime: "18:00",
+        sessions: [{
+          clockInAt: 1796115600000,
+          clockOutAt: 1796144400000,
+          isActive: false,
+          autoClockedOut: false,
+          durationMilliseconds: 28800000,
+          duration: "8h 00m",
+        }],
+        sessionCount: 1,
+        workingMilliseconds: 28800000,
+        breakMilliseconds: 0,
+        workingDuration: "8h 00m",
+        breakDuration: "0h 00m",
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/admin/reports/preview",
+    "post",
+    "PDF report links.",
+    {
+      status: 1,
+      message: "Attendance report generated successfully",
+      data: [{
+        reportId: "b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3",
+        previewUrl: "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/preview?expires=1796500000&token=SIGNED_TOKEN",
+        downloadUrl: "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/download?expires=1796500000&token=SIGNED_TOKEN",
+        expiresAt: 1796500000,
+        expiresInSeconds: 1800,
+        mimeType: "application/pdf",
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/admin/reports/{reportId}/preview",
+    "get",
+    "PDF preview.",
+    undefined,
+    true,
+  );
+  setAttendance200(
+    "/attendance/admin/reports/{reportId}/download",
+    "get",
+    "PDF download.",
+    undefined,
+    true,
+  );
+
+  // Explain attendance request enums in Swagger's request schema as well.
+  const adminListBody = generated.paths?.["/attendance/admin/list"]?.post?.parameters
+    ?.find((parameter: any) => parameter?.in === "body")?.schema;
+  if (adminListBody?.properties?.status) {
+    adminListBody.properties.status.description =
+      "Values: all, present, absent.";
+    adminListBody.properties.status.example = "all";
+    adminListBody.properties.status.enum = ["all", "present", "absent"];
+  }
+  const timingBody = generated.paths?.["/attendance/user/timings"]?.post?.parameters
+    ?.find((parameter: any) => parameter?.in === "body")?.schema;
+  if (timingBody?.properties?.action) {
+    timingBody.properties.action.description = "CLOCK_IN or CLOCK_OUT.";
+    timingBody.properties.action.enum = ["CLOCK_IN", "CLOCK_OUT"];
+  }
+  const reportBody = generated.paths?.["/attendance/admin/reports/preview"]?.post?.parameters
+    ?.find((parameter: any) => parameter?.in === "body")?.schema;
+  if (reportBody?.properties?.reportType) {
+    reportBody.properties.reportType.description =
+      "Values: daily, monthly, yearly, custom.";
   }
 
   // Ensure the Task Create multipart form documents the complete assignment
@@ -483,11 +867,11 @@ async function generateSwagger() {
     "POST /task/admin/users/tasks": { method: "post", code: 200, description: "Tasks assigned to the selected employee that cover the selected calendar date, using cursor pagination. No status, search or date-range filters.", example: { status: 1, message: "Employee tasks fetched successfully", data: [{ dateKey: "2026-12-05", tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/tasks": { method: "post", code: 200, description: "Task created with its primary and additional employee assignments.", example: { status: 1, message: "Task created and assigned successfully", data: [{ task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.jpg", mimeType: "image/jpeg", size: 245000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "Upcoming", isActive: true }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Upcoming", isActive: true }] }] } },
     "GET /task/admin/tasks": { method: "get", code: 200, description: "Admin task list for the selected calendar date, with active employee counts, admin-approved completion counts and cursor pagination.", example: { status: 1, message: "Tasks fetched successfully", data: [{ dateKey: "2026-12-05", tasks: [], pagination: { limit: 20, nextCursor: null, hasNextPage: false } }] } },
-    "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Complete task data for the admin detail/edit page, including the current Primary and Additional employee selection, all assignment statuses, historical transfers, documents and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: "2026-12-04T00:00:00.000Z", endDate: "2026-12-12T00:00:00.000Z", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.pdf", mimeType: "application/pdf", size: 96000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }], createdByUser: { _id: "64f000000000000000000005", name: "Admin User", role: "Admin" }, assignmentConfig: { primaryEmployeeId: "64f000000000000000000001", additionalEmployeeIds: ["64f000000000000000000002"] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "In Progress", isActive: true, employee: { _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", userRole: "Volunteer" } }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Completed", isActive: true, employee: { _id: "64f000000000000000000002", name: "Karthi S", employeeCode: "TVK003", userRole: "Volunteer" } }], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
+    "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Complete task data for the admin detail/edit page, including primaryEmployee and additionalEmployees with one employeeId/name pair per person, all assignment statuses, historical transfers, documents and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: "2026-12-04T00:00:00.000Z", endDate: "2026-12-12T00:00:00.000Z", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.pdf", mimeType: "application/pdf", size: 96000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }], createdByUser: { _id: "64f000000000000000000005", name: "Admin User", role: "Admin" }, assignmentConfig: { primaryEmployee: { employeeId: "64f000000000000000000001", name: "Arun Kumar" }, additionalEmployees: [{ employeeId: "64f000000000000000000002", name: "Karthi S" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "In Progress", isActive: true, employee: { _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", userRole: "Volunteer" } }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Completed", isActive: true, employee: { _id: "64f000000000000000000002", name: "Karthi S", employeeCode: "TVK003", userRole: "Volunteer" } }], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
     "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updated task fields and, when primaryEmployeeId is supplied, the complete primary/additional assignment roster. Removed employees are retained as Reassigned history and receive neutral in-app transfer notifications.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [], assignmentUpdate: { assignments: [], reassignedEmployees: [], newAssignments: [], notificationsCreated: 1 } }] } },
     "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission versions for the selected assignment, oldest first.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 1, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission can be approved, rejected or returned to the same employee for revision. Rejection requires rejectionReason; request_revision requires revisionReason.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved" } }] } },
-    "GET /task/user/tasks": { method: "get", code: 200, description: "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    "GET /task/user/tasks": { method: "get", code: 200, description: "Tasks assigned to the authenticated employee that cover the selected calendar date, using cursor pagination. Only dateKey, limit and cursor are supported; status, search, fromDate and toDate are not accepted.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ dateKey: "2026-12-07", tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/user/tasks/{assignmentId}": { method: "get", code: 200, description: "Task assignment details. Reassigned records return a history summary without original task description or documents.", example: { status: 1, message: "Task details fetched successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [] }, canSubmit: true, isHistory: false, reassignmentMessage: null, latestSubmission: null }] } },
     "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission history for the authenticated user's own assignment.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/user/notifications": { method: "get", code: 200, description: "Paginated task notifications and unread count.", example: { status: 1, message: "Task notifications fetched successfully", data: [{ notifications: [{ _id: "64f000000000000000000050", taskId: "64f000000000000000000010", assignmentId: "64f000000000000000000020", type: "TASK_TRANSFERRED", title: "Task transferred", message: "The task is transferred; you cannot continue or submit this task anymore.", isRead: false, readAt: null }], unreadCount: 1, pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
@@ -507,15 +891,6 @@ async function generateSwagger() {
     if (specification.example !== undefined) {
       operation.responses[code].schema = { type: "object", example: specification.example };
     }
-  }
-
-  const dayDetails = generated.paths?.["/attendance/day-details"]?.post;
-  if (dayDetails && !dayDetails.responses?.["200"]) {
-    dayDetails.responses ||= {};
-    dayDetails.responses["200"] = {
-      description: "Attendance sessions, classification, shift policy and duration totals for the selected IST date.",
-      schema: { type: "object", example: { status: 1, message: "Attendance day details fetched successfully", data: [{ dateKey: "2026-12-01", timezone: "Asia/Kolkata", currentStatus: "CLOCKED_OUT", attendanceStatus: "PRESENT", dayType: "WORKING_DAY", hasAttendance: true, isHoliday: false, shiftStartTime: "09:00", shiftEndTime: "18:00", scheduledAutoClockOutAt: 1796128200000, sessions: [{ clockInAt: 1796115600000, clockOutAt: 1796148000000, autoClockedOut: false }], sessionCount: 1, workingMilliseconds: 28800000, breakMilliseconds: 0 }] } },
-    };
   }
 
   const calendarMonth = generated.paths?.["/calendar/month"]?.post;
@@ -623,6 +998,38 @@ async function generateSwagger() {
     parameter.example = "";
   };
   ensureQueryParameter("/task/user/tasks", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
+  // Task User task list is calendar-driven. Remove legacy status/search/date-range
+  // query parameters from generated Swagger even if stale annotations survive.
+  const taskUserCalendarList = generated.paths?.["/task/user/tasks"]?.get;
+  if (taskUserCalendarList) {
+    const nonQueryParameters = (taskUserCalendarList.parameters || []).filter(
+      (parameter: any) => parameter?.in !== "query",
+    );
+    taskUserCalendarList.parameters = [
+      ...nonQueryParameters,
+      {
+        name: "dateKey", in: "query", required: true, type: "string",
+        description: "Required selected calendar date in IST (YYYY-MM-DD). No default date is applied.",
+        example: "2026-12-07",
+      },
+      {
+        name: "limit", in: "query", required: false, type: "integer",
+        description: "Number of tasks per page; defaults to 10 and is capped at 100.",
+        example: 10,
+      },
+      {
+        name: "cursor", in: "query", required: false, type: "string",
+        description: "Opaque cursor from pagination.nextCursor. Omit on the first request.",
+        example: "",
+      },
+    ];
+    taskUserCalendarList.summary = "List the authenticated user’s tasks for one selected calendar date";
+    taskUserCalendarList.description = "Returns tasks assigned to the authenticated employee whose assignment period covers dateKey. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported.";
+    taskUserCalendarList.responses ||= {};
+    taskUserCalendarList.responses["400"] ||= {
+      description: "dateKey is missing/invalid or an unsupported query parameter was supplied.",
+    };
+  }
   ensureQueryParameter("/task/user/notifications", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
   ensureQueryParameter("/task/user/tasks/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
   ensureQueryParameter("/task/admin/assignments/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
@@ -682,6 +1089,10 @@ async function generateSwagger() {
       "- request_revision: return the work to the same employee for correction. Send submissionId, action and revisionReason.",
     ].join("\n");
   }
+
+  // Let Swagger UI order tag groups by first appearance in paths (Member first).
+  // Root-level tag declarations would pin Attendance groups above existing modules.
+  delete generated.tags;
 
   await writeFile(
     outputFile,

@@ -78,7 +78,42 @@ export class TaskController {
   };
 
   listEmployeeTasks: RequestHandler = async (req, res) => {
-    const result = await this.taskService.listEmployeeTasks(req.user!.id, req.query);
+    // Task User list is calendar-driven: one selected date plus cursor pagination.
+    // Reject legacy feed filters so clients cannot accidentally use date ranges.
+    const allowedFields = new Set(["dateKey", "limit", "cursor"]);
+    const unsupportedFields = Object.keys(req.query || {}).filter((field) => !allowedFields.has(field));
+    if (unsupportedFields.length) {
+      return res.status(400).json({
+        status: 0,
+        message: `Unsupported query parameter(s): ${unsupportedFields.join(", ")}. Allowed parameters: dateKey, limit, cursor.`,
+        data: [],
+      });
+    }
+
+    const dateKey = req.query.dateKey;
+    if (typeof dateKey !== "string") {
+      return res.status(400).json({
+        status: 0,
+        message: "dateKey is required and must use YYYY-MM-DD format",
+        data: [],
+      });
+    }
+
+    const rawLimit = req.query.limit;
+    if (rawLimit !== undefined && (typeof rawLimit !== "string" || !/^\d+$/.test(rawLimit) || Number(rawLimit) < 1)) {
+      return res.status(400).json({ status: 0, message: "limit must be a positive integer", data: [] });
+    }
+
+    const cursor = req.query.cursor;
+    if (cursor !== undefined && typeof cursor !== "string") {
+      return res.status(400).json({ status: 0, message: "cursor must be a string", data: [] });
+    }
+
+    const result = await this.taskService.listEmployeeTasksForDate(req.user!.id, {
+      dateKey,
+      limit: rawLimit === undefined ? undefined : Number(rawLimit),
+      cursor,
+    });
     return res.status(result.status ? 200 : 400).json(result);
   };
 

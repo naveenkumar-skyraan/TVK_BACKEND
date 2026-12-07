@@ -486,8 +486,15 @@ export class TaskService {
         ...sanitizeTask(task),
         createdByUser: users.get(String(task.createdBy)) || null,
         assignmentConfig: {
-          primaryEmployeeId: primaryAssignment ? String(primaryAssignment.employeeId) : null,
-          additionalEmployeeIds: additionalAssignments.map((item: any) => String(item.employeeId)),
+          // Each employee identity is returned once: ID and name together.
+          primaryEmployee: primaryAssignment ? {
+            employeeId: String(primaryAssignment.employeeId),
+            name: users.get(String(primaryAssignment.employeeId))?.name || null,
+          } : null,
+          additionalEmployees: additionalAssignments.map((item: any) => ({
+            employeeId: String(item.employeeId),
+            name: users.get(String(item.employeeId))?.name || null,
+          })),
         },
         assignments: enrichedAssignments,
         employeeCount: activeAssignments.length,
@@ -968,6 +975,32 @@ export class TaskService {
     }
   }
 
+  async listEmployeeTasksForDate(employeeId: string, filters: any = {}): Promise<any> {
+    try {
+      const dateKey = normalizeTaskDateFilter(filters.dateKey);
+      if (!dateKey) return failure("dateKey is required and must use YYYY-MM-DD format");
+
+      // Reuse the existing assignment/date matching and cursor implementation.
+      // useAssignedDateFilter=true disables status/search/fromDate/toDate filtering.
+      const result = await this.listEmployeeTasks(
+        employeeId,
+        { dateKey, limit: filters.limit, cursor: filters.cursor },
+        true,
+        true,
+      );
+      if (result?.status !== 1) return result;
+
+      const payload = Array.isArray(result.data) ? result.data[0] : result.data;
+      return success("Your tasks fetched successfully", {
+        dateKey,
+        tasks: payload?.tasks || [],
+        pagination: payload?.pagination || { limit: 10, nextCursor: null, hasNextPage: false },
+      });
+    } catch (error: any) {
+      return failure("Unable to fetch your tasks", [error.message]);
+    }
+  }
+
   async listEmployeeTasks(
     employeeId: string,
     filters: any = {},
@@ -984,8 +1017,8 @@ export class TaskService {
         ? normalizeTaskDateFilter(filters.dateKey)
         : null;
       if (useAssignedDateFilter && !selectedDateKey) return failure("dateKey must use YYYY-MM-DD format");
-      // The admin calendar endpoint has no status filter. Status filtering is
-      // enabled only for the authenticated employee task feed/profile list.
+      // Calendar-date lists (User and Admin employee view) have no status filter.
+      // Status filters are used only by the internal admin employee-profile list.
       const status = useAssignedDateFilter ? null : String(filters.status || "All").trim();
       const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "Re-assign", "Reassign", "History", "Reassigned"];
       if (!useAssignedDateFilter && !allowedStatuses.includes(status as string)) {
@@ -1032,29 +1065,18 @@ export class TaskService {
         taskMatch["task.endDateKey"] = { $gte: todayKey };
       }
       if (useAssignedDateFilter && selectedDateKey) {
-        // The admin employee task screen is date-wise, matching the assignment
-        // period for this employee rather than querying the global task feed.
+        // Calendar lists are date-wise, matching the assignment period for this
+        // employee rather than querying a general task feed or global task dates.
         taskMatch.assignedStartDateKey = { $lte: selectedDateKey };
         taskMatch.assignedEndDateKey = { $gte: selectedDateKey };
       } else if (!useAssignedDateFilter) {
-        if (filters.fromDate) {
-          const fromDateKey = normalizeTaskDateFilter(String(filters.fromDate));
-          if (!fromDateKey) return failure("fromDate must use YYYY-MM-DD format");
-          const existingEndRange = taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] || {};
-          taskMatch[isReassignedHistory ? "assignedEndDateKey" : "task.endDateKey"] = { ...existingEndRange, $gte: existingEndRange.$gte && existingEndRange.$gte > fromDateKey ? existingEndRange.$gte : fromDateKey };
-        }
-        if (filters.toDate) {
-          const toDateKey = normalizeTaskDateFilter(String(filters.toDate));
-          if (!toDateKey) return failure("toDate must use YYYY-MM-DD format");
-          const existingStartRange = taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] || {};
-          taskMatch[isReassignedHistory ? "assignedStartDateKey" : "task.startDateKey"] = { ...existingStartRange, $lte: existingStartRange.$lte && existingStartRange.$lte < toDateKey ? existingStartRange.$lte : toDateKey };
-        }
+        // Search remains available to internal task-list callers. Public Task User
+        // calendar requests do not accept search or date-range parameters.
         const search = String(filters.search || "").trim();
         if (search) {
           const safeRegex = new RegExp(escapeRegex(search), "i");
           taskMatch.$or = [{ "task.title": safeRegex }, { "task.description": safeRegex }];
         }
-        if (filters.fromDate && filters.toDate && String(filters.fromDate) > String(filters.toDate)) return failure("fromDate cannot be after toDate");
       }
       if (Object.keys(taskMatch).length) pipeline.push({ $match: taskMatch });
 

@@ -20,7 +20,8 @@ import routerAdmin from "./router/admin.Router.js";
 import taskRouter from "./router/task.Router.js";
 import { initializeTaskDatabase } from "./db/taskDatabase.js";
 import { initializeUserModulesDatabase } from "./db/userModulesDatabase.js";
-import attendanceRouter from "./router/attendance.Router.js";
+import attendanceUserRouter from "./router/attendanceUser.Router.js";
+import attendanceAdminRouter from "./router/attendanceAdmin.Router.js";
 import noteRouter from "./router/note.Router.js";
 import calendarRouter from "./router/calendar.Router.js";
 import peopleIssueRouter from "./router/peopleIssue.Router.js";
@@ -60,7 +61,8 @@ app.use("/panjayth",routerPanjayth)
 app.use('/village',routerVillage)
 app.use('/admin',routerAdmin)
 app.use('/task', taskRouter)
-app.use('/attendance', attendanceRouter)
+app.use('/attendance/user', attendanceUserRouter)
+app.use('/attendance/admin', attendanceAdminRouter)
 app.use('/notes', noteRouter)
 app.use('/calendar', calendarRouter)
 app.use('/people-issues', peopleIssueRouter)

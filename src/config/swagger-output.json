@@ -2497,7 +2497,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get task details, assignments and submission status for admin",
+        "summary": "Get task details with primary/additional employee IDs and names",
         "parameters": [
           {
             "name": "taskId",
@@ -2509,7 +2509,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Complete task data for the admin detail/edit page, including the current Primary and Additional employee selection, all assignment statuses, historical transfers, documents and status counts.",
+            "description": "Complete task data for the admin detail/edit page, including primaryEmployee and additionalEmployees with one employeeId/name pair per person, all assignment statuses, historical transfers, documents and status counts.",
             "schema": {
               "type": "object",
               "example": {
@@ -2539,9 +2539,15 @@
                       "role": "Admin"
                     },
                     "assignmentConfig": {
-                      "primaryEmployeeId": "64f000000000000000000001",
-                      "additionalEmployeeIds": [
-                        "64f000000000000000000002"
+                      "primaryEmployee": {
+                        "employeeId": "64f000000000000000000001",
+                        "name": "Arun Kumar"
+                      },
+                      "additionalEmployees": [
+                        {
+                          "employeeId": "64f000000000000000000002",
+                          "name": "Karthi S"
+                        }
                       ]
                     },
                     "assignments": [
@@ -2894,60 +2900,36 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List tasks assigned to the authenticated user with cursor pagination",
+        "summary": "List the authenticated user’s tasks for one selected calendar date",
         "parameters": [
           {
-            "name": "status",
+            "name": "dateKey",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Required selected calendar date in IST (YYYY-MM-DD). No default date is applied.",
+            "example": "2026-12-07"
+          },
+          {
+            "name": "limit",
             "in": "query",
             "required": false,
-            "type": "string",
-            "enum": [
-              "All",
-              "Today",
-              "Upcoming",
-              "In Progress",
-              "Submitted",
-              "Completed",
-              "Rejected",
-              "Re-assign",
-              "History"
-            ],
-            "example": "All",
-            "description": "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, Re-assign, History."
+            "type": "integer",
+            "description": "Number of tasks per page; defaults to 10 and is capped at 100.",
+            "example": 10
           },
           {
             "name": "cursor",
             "in": "query",
             "required": false,
             "type": "string",
-            "example": "",
-            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
-          },
-          {
-            "name": "search",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "road"
-          },
-          {
-            "name": "fromDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "2026-12-01"
-          },
-          {
-            "name": "toDate",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "2026-12-31"
+            "description": "Opaque cursor from pagination.nextCursor. Omit on the first request.",
+            "example": ""
           }
         ],
         "responses": {
           "200": {
-            "description": "Authenticated user's task feed with status filters and pagination. Reassigned history cards omit original descriptions and documents.",
+            "description": "Tasks assigned to the authenticated employee that cover the selected calendar date, using cursor pagination. Only dateKey, limit and cursor are supported; status, search, fromDate and toDate are not accepted.",
             "schema": {
               "type": "object",
               "example": {
@@ -2955,6 +2937,7 @@
                 "message": "Your tasks fetched successfully",
                 "data": [
                   {
+                    "dateKey": "2026-12-07",
                     "tasks": [],
                     "pagination": {
                       "limit": 10,
@@ -2965,6 +2948,9 @@
                 ]
               }
             }
+          },
+          "400": {
+            "description": "dateKey is missing/invalid or an unsupported query parameter was supplied."
           },
           "403": {
             "description": "Forbidden"
@@ -2980,7 +2966,8 @@
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns tasks assigned to the authenticated employee whose assignment period covers dateKey. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported."
       }
     },
     "/task/user/tasks/{assignmentId}": {
@@ -3401,408 +3388,47 @@
         ]
       }
     },
-    "/attendance/status": {
+    "/attendance/user/status": {
       "post": {
         "tags": [
-          "Attendance"
+          "Attendance User"
         ],
-        "summary": "Check the authenticated employee current clock-in or clock-out status",
+        "summary": "Get the authenticated employee attendance status",
         "responses": {
           "200": {
-            "description": "Current employee attendance status. activeClockInAt and lastActionAt are Unix milliseconds.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Current attendance status fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "currentStatus": {
-                            "type": "string",
-                            "example": "CLOCKED_IN"
-                          },
-                          "isClockedIn": {
-                            "type": "boolean",
-                            "example": true
-                          },
-                          "activeClockInAt": {
-                            "type": "number",
-                            "example": 1796115600000
-                          },
-                          "elapsedMilliseconds": {
-                            "type": "number",
-                            "example": 3600000
-                          },
-                          "activeDateKey": {
-                            "type": "string",
-                            "example": "2026-12-01"
-                          },
-                          "lastActionAt": {
-                            "type": "number",
-                            "example": 1796115600000
-                          },
-                          "shiftStartTime": {
-                            "type": "string",
-                            "example": "09:00"
-                          },
-                          "shiftEndTime": {
-                            "type": "string",
-                            "example": "18:00"
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/timings": {
-      "post": {
-        "tags": [
-          "Attendance"
-        ],
-        "summary": "Record a clock-in or clock-out action",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "required": [
-                "action"
-              ],
-              "properties": {
-                "action": {
-                  "type": "string",
-                  "enum": [
-                    "CLOCK_IN",
-                    "CLOCK_OUT"
-                  ],
-                  "example": "CLOCK_IN"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Timing action recorded. timestamp is generated by the server in Unix milliseconds.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Clock-in recorded successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "action": {
-                            "type": "string",
-                            "example": "CLOCK_IN"
-                          },
-                          "timestamp": {
-                            "type": "number",
-                            "example": 1796115600000
-                          },
-                          "dateKey": {
-                            "type": "string",
-                            "example": "2026-12-01"
-                          },
-                          "currentStatus": {
-                            "type": "string",
-                            "example": "CLOCKED_IN"
-                          },
-                          "isClockedIn": {
-                            "type": "boolean",
-                            "example": true
-                          },
-                          "autoClockedOut": {
-                            "type": "boolean",
-                            "example": false
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/month-summary": {
-      "post": {
-        "tags": [
-          "Attendance"
-        ],
-        "summary": "Get monthly attendance summary and calendar day statuses",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "required": [
-                "year",
-                "month"
-              ],
-              "properties": {
-                "year": {
-                  "type": "integer",
-                  "example": 2026
-                },
-                "month": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "maximum": 12,
-                  "example": 12
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Monthly counts and daily attendance statuses, including working/break durations in milliseconds.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Monthly attendance fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "year": {
-                            "type": "number",
-                            "example": 2026
-                          },
-                          "month": {
-                            "type": "number",
-                            "example": 12
-                          },
-                          "timezone": {
-                            "type": "string",
-                            "example": "Asia/Kolkata"
-                          },
-                          "totalDays": {
-                            "type": "number",
-                            "example": 31
-                          },
-                          "presentDays": {
-                            "type": "number",
-                            "example": 1
-                          },
-                          "absentDays": {
-                            "type": "number",
-                            "example": 0
-                          },
-                          "holidayDays": {
-                            "type": "number",
-                            "example": 8
-                          },
-                          "days": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-01"
-                                },
-                                "attendanceStatus": {
-                                  "type": "string",
-                                  "example": "PRESENT"
-                                },
-                                "dayType": {
-                                  "type": "string",
-                                  "example": "WORKING_DAY"
-                                },
-                                "hasAttendance": {
-                                  "type": "boolean",
-                                  "example": true
-                                },
-                                "sessionCount": {
-                                  "type": "number",
-                                  "example": 1
-                                },
-                                "workingMilliseconds": {
-                                  "type": "number",
-                                  "example": 28800000
-                                }
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/day-details": {
-      "post": {
-        "tags": [
-          "Attendance"
-        ],
-        "summary": "Get all clock sessions and working/break durations for an attendance date. Open sessions are automatically closed at the effective shift end (default 18:00 IST).",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-01"
-                },
-                "date": {
-                  "type": "string",
-                  "example": "2026-12-01"
-                }
-              }
-            },
-            "description": "Supply either dateKey or date in YYYY-MM-DD format."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Attendance sessions, classification, shift policy and duration totals for the selected IST date.",
+            "description": "Attendance status.",
             "schema": {
               "type": "object",
               "example": {
                 "status": 1,
-                "message": "Attendance day details fetched successfully",
+                "message": "Current attendance status fetched successfully",
                 "data": [
                   {
-                    "dateKey": "2026-12-01",
-                    "timezone": "Asia/Kolkata",
-                    "currentStatus": "CLOCKED_OUT",
-                    "attendanceStatus": "PRESENT",
-                    "dayType": "WORKING_DAY",
-                    "hasAttendance": true,
-                    "isHoliday": false,
+                    "currentStatus": "clocked_out",
+                    "isClockedIn": false,
+                    "activeClockInAt": null,
+                    "elapsedMilliseconds": 0,
+                    "activeDateKey": null,
+                    "lastActionAt": null,
                     "shiftStartTime": "09:00",
                     "shiftEndTime": "18:00",
                     "scheduledAutoClockOutAt": 1796128200000,
-                    "sessions": [
-                      {
-                        "clockInAt": 1796115600000,
-                        "clockOutAt": 1796148000000,
-                        "autoClockedOut": false
-                      }
-                    ],
-                    "sessionCount": 1,
-                    "workingMilliseconds": 28800000,
-                    "breakMilliseconds": 0
+                    "attendancePolicy": {
+                      "scopeType": "GLOBAL",
+                      "scopeKey": "GLOBAL",
+                      "effectiveFrom": "2000-01-01",
+                      "sundayOff": true,
+                      "saturdayOffOccurrences": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                      ],
+                      "shiftStartTime": "09:00",
+                      "shiftEndTime": "18:00",
+                      "priority": 0
+                    }
                   }
                 ]
               }
@@ -3823,6 +3449,717 @@
             "BearerAuth": []
           }
         ]
+      }
+    },
+    "/attendance/user/timings": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Record employee clock-in or clock-out",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "example": "CLOCK_IN",
+                  "description": "CLOCK_IN or CLOCK_OUT.",
+                  "enum": [
+                    "CLOCK_IN",
+                    "CLOCK_OUT"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attendance timing recorded.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Clock-in recorded successfully",
+                "data": [
+                  {
+                    "action": "CLOCK_IN",
+                    "timestamp": 1796115600000,
+                    "dateKey": "2026-12-01",
+                    "currentStatus": "clocked_in",
+                    "isClockedIn": true,
+                    "autoClockOutAt": 1796128200000,
+                    "shiftEndTime": "18:00",
+                    "attendancePolicy": {
+                      "scopeType": "GLOBAL",
+                      "scopeKey": "GLOBAL",
+                      "effectiveFrom": "2000-01-01",
+                      "sundayOff": true,
+                      "saturdayOffOccurrences": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                      ],
+                      "shiftStartTime": "09:00",
+                      "shiftEndTime": "18:00",
+                      "priority": 0
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/month-summary": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Get the authenticated employee monthly attendance calendar and summary",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "year": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "number",
+                  "example": 12
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly attendance summary.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Monthly attendance fetched successfully",
+                "data": [
+                  {
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "totalDays": 31,
+                    "presentDays": 1,
+                    "absentDays": 3,
+                    "holidayDays": 8,
+                    "holidayAttendanceDays": 0,
+                    "currentDays": 0,
+                    "upcomingDays": 19,
+                    "totalWorkingMilliseconds": 28800000,
+                    "totalBreakMilliseconds": 0,
+                    "totalWorkingDuration": "8h 00m",
+                    "totalBreakDuration": "0h 00m",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "dayOfWeek": "TUESDAY",
+                        "isCurrentDate": false,
+                        "attendanceStatus": "present",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": true,
+                        "isClockedIn": false,
+                        "isHoliday": false,
+                        "holidayType": null,
+                        "holidayName": null,
+                        "saturdayOccurrence": null,
+                        "shiftStartTime": "09:00",
+                        "shiftEndTime": "18:00",
+                        "sessionCount": 1,
+                        "workingMilliseconds": 28800000,
+                        "breakMilliseconds": 0
+                      },
+                      {
+                        "dateKey": "2026-12-05",
+                        "dayOfWeek": "SATURDAY",
+                        "isCurrentDate": false,
+                        "attendanceStatus": "holiday",
+                        "dayType": "HOLIDAY",
+                        "hasAttendance": false,
+                        "isClockedIn": false,
+                        "isHoliday": true,
+                        "holidayType": "WEEKLY_OFF",
+                        "holidayName": "Saturday",
+                        "saturdayOccurrence": 1,
+                        "shiftStartTime": "09:00",
+                        "shiftEndTime": "18:00",
+                        "sessionCount": 0,
+                        "workingMilliseconds": 0,
+                        "breakMilliseconds": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/day-details": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Get the authenticated employee attendance details for a date",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-05"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daily attendance details.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Attendance day details fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-01",
+                    "timezone": "Asia/Kolkata",
+                    "currentStatus": "clocked_out",
+                    "attendanceStatus": "present",
+                    "dayType": "WORKING_DAY",
+                    "hasAttendance": true,
+                    "isHoliday": false,
+                    "holidayType": null,
+                    "holidayName": null,
+                    "dayOfWeek": "TUESDAY",
+                    "saturdayOccurrence": null,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "18:00",
+                    "scheduledAutoClockOutAt": 1796128200000,
+                    "sessions": [
+                      {
+                        "clockInAt": 1796115600000,
+                        "clockOutAt": 1796144400000,
+                        "isActive": false,
+                        "autoClockedOut": false,
+                        "durationMilliseconds": 28800000,
+                        "duration": "8h 00m"
+                      }
+                    ],
+                    "sessionCount": 1,
+                    "workingMilliseconds": 28800000,
+                    "breakMilliseconds": 0,
+                    "workingDuration": "8h 00m",
+                    "breakDuration": "0h 00m"
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/admin/list": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "List employee attendance for an admin-selected date using cursor pagination",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-05"
+                },
+                "status": {
+                  "type": "string",
+                  "example": "all",
+                  "description": "Values: all, present, absent.",
+                  "enum": [
+                    "all",
+                    "present",
+                    "absent"
+                  ]
+                },
+                "limit": {
+                  "type": "number",
+                  "example": 20
+                },
+                "cursor": {},
+                "search": {
+                  "type": "string",
+                  "example": ""
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee attendance list.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Admin attendance list fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-04",
+                    "status": "all",
+                    "employees": [
+                      {
+                        "employeeId": "64f000000000000000000001",
+                        "name": "Employee A",
+                        "image": "employee-image.jpg",
+                        "employeeCode": "TVK001",
+                        "attendanceStatus": "absent",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": false,
+                        "isClockedIn": false,
+                        "sessionCount": 0,
+                        "clockInAt": null,
+                        "clockOutAt": null,
+                        "workingMilliseconds": 0,
+                        "workingDuration": "0h 00m"
+                      }
+                    ],
+                    "pagination": {
+                      "limit": 20,
+                      "hasNextPage": false,
+                      "nextCursor": null
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/admin/month-summary": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Get the selected employee monthly attendance calendar and summary",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "year": {
+                  "type": "number",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "number",
+                  "example": 12
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee monthly attendance summary.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employee monthly attendance fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "employeeId": "64f000000000000000000001",
+                      "name": "Employee A",
+                      "image": "employee-image.jpg",
+                      "employeeCode": "TVK001"
+                    },
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "totalDays": 31,
+                    "presentDays": 1,
+                    "absentDays": 3,
+                    "holidayDays": 8,
+                    "holidayAttendanceDays": 0,
+                    "currentDays": 0,
+                    "upcomingDays": 19,
+                    "totalWorkingMilliseconds": 28800000,
+                    "totalBreakMilliseconds": 0,
+                    "totalWorkingDuration": "8h 00m",
+                    "totalBreakDuration": "0h 00m",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "dayOfWeek": "TUESDAY",
+                        "attendanceStatus": "present",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": true,
+                        "sessionCount": 1,
+                        "workingMilliseconds": 28800000,
+                        "breakMilliseconds": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/admin/day-details": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Get the selected employee attendance details for a date",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-05"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee daily attendance details.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employee attendance details fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "employeeId": "64f000000000000000000001",
+                      "name": "Employee A",
+                      "image": "employee-image.jpg",
+                      "employeeCode": "TVK001"
+                    },
+                    "dateKey": "2026-12-01",
+                    "timezone": "Asia/Kolkata",
+                    "currentStatus": "clocked_out",
+                    "attendanceStatus": "present",
+                    "dayType": "WORKING_DAY",
+                    "hasAttendance": true,
+                    "isHoliday": false,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "18:00",
+                    "sessions": [
+                      {
+                        "clockInAt": 1796115600000,
+                        "clockOutAt": 1796144400000,
+                        "isActive": false,
+                        "autoClockedOut": false,
+                        "durationMilliseconds": 28800000,
+                        "duration": "8h 00m"
+                      }
+                    ],
+                    "sessionCount": 1,
+                    "workingMilliseconds": 28800000,
+                    "breakMilliseconds": 0,
+                    "workingDuration": "8h 00m",
+                    "breakDuration": "0h 00m"
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/admin/reports/preview": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Generate an attendance PDF and return absolute preview and download URLs",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "reportType": {
+                  "type": "string",
+                  "example": "monthly",
+                  "description": "Values: daily, monthly, yearly, custom."
+                },
+                "month": {
+                  "type": "number",
+                  "example": 12
+                },
+                "year": {
+                  "type": "number",
+                  "example": 2026
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF report links.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Attendance report generated successfully",
+                "data": [
+                  {
+                    "reportId": "b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3",
+                    "previewUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/preview?expires=1796500000&token=SIGNED_TOKEN",
+                    "downloadUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/download?expires=1796500000&token=SIGNED_TOKEN",
+                    "expiresAt": 1796500000,
+                    "expiresInSeconds": 1800,
+                    "mimeType": "application/pdf"
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/admin/reports/{reportId}/preview": {
+      "get": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Open the generated PDF inline using its signed URL",
+        "produces": [
+          "application/pdf"
+        ],
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF preview.",
+            "schema": {
+              "type": "file"
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/attendance/admin/reports/{reportId}/download": {
+      "get": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Download the generated PDF using its signed URL",
+        "produces": [
+          "application/pdf"
+        ],
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF download.",
+            "schema": {
+              "type": "file"
+            }
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
       }
     },
     "/notes/create": {
