@@ -1075,20 +1075,22 @@ async function generateSwagger() {
   const nonPeopleEntries = pathEntries.filter(([path]) => !path.startsWith("/people-issues/"));
   generated.paths = Object.fromEntries([...nonPeopleEntries, ...peopleUserEntries, ...peopleAdminEntries]);
 
-  // Keep the Task Admin review contract visible at the operation level in Swagger.
+  // Keep the task review endpoint compact in Swagger. The parameter names,
+  // required flags, enum values and examples are sufficient; avoid long
+  // paragraph descriptions in this operation.
   const taskReviewOperation =
     generated.paths?.["/task/admin/assignments/{assignmentId}/review"]?.post;
   if (taskReviewOperation) {
-    taskReviewOperation.description = [
-      "Required request fields:",
-      "- assignmentId (path): TaskAssignment._id from the task details assignments array, not Task._id.",
-      "- submissionId (body): _id of the latest Submitted TaskSubmission belonging to that assignment.",
-      "- action (body): completed/approved to approve, or rejected to reject.",
-      "- rejectionReason (body): required only when action is rejected. Use this exact field name.",
-      "- The API verifies that the submission belongs to the assignment and is still the latest unreviewed submission.",
-      "- Reassignment is separate and is performed through PUT /task/admin/tasks/{taskId}.",
-      "- Replace illustrative IDs with IDs copied from live API responses.",
-    ].join("\n");
+    delete taskReviewOperation.description;
+    for (const parameter of taskReviewOperation.parameters || []) {
+      if (!parameter || typeof parameter !== "object") continue;
+      delete parameter.description;
+      if (parameter.in === "body" && parameter.schema?.properties) {
+        for (const property of Object.values(parameter.schema.properties) as any[]) {
+          if (property && typeof property === "object") delete property.description;
+        }
+      }
+    }
   }
 
   // Let Swagger UI order tag groups by first appearance in paths (Member first).

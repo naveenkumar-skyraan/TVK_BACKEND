@@ -2829,7 +2829,6 @@
               "properties": {
                 "submissionId": {
                   "type": "string",
-                  "description": "Required. The _id of the latest Submitted record belonging to the assignment in the URL.",
                   "example": "COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE"
                 },
                 "action": {
@@ -2841,17 +2840,14 @@
                     "reject",
                     "rejected"
                   ],
-                  "description": "Required. Use approved/completed to approve and complete the task; use rejected to reject the submission.",
                   "example": "rejected"
                 },
                 "rejectionReason": {
                   "type": "string",
-                  "description": "Required only when action is rejected. This is the only accepted field name for the rejection reason.",
                   "example": "The submitted proof is unclear."
                 }
               }
-            },
-            "description": "Required: submissionId and action. The assignmentId path value must be TaskAssignment._id from the task details response, not Task._id. submissionId must be the latest Submitted TaskSubmission._id for that assignment. Approve with action='completed' (or 'approved'). Reject with action='rejected' and rejectionReason. Reassignment is handled separately by PUT /task/admin/tasks/{taskId}. Example IDs are placeholders; replace them with IDs returned by your live API responses."
+            }
           }
         ],
         "responses": {
@@ -2892,8 +2888,7 @@
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Required request fields:\n- assignmentId (path): TaskAssignment._id from the task details assignments array, not Task._id.\n- submissionId (body): _id of the latest Submitted TaskSubmission belonging to that assignment.\n- action (body): completed/approved to approve, or rejected to reject.\n- rejectionReason (body): required only when action is rejected. Use this exact field name.\n- The API verifies that the submission belongs to the assignment and is still the latest unreviewed submission.\n- Reassignment is separate and is performed through PUT /task/admin/tasks/{taskId}.\n- Replace illustrative IDs with IDs copied from live API responses."
+        ]
       }
     },
     "/task/user/tasks": {
