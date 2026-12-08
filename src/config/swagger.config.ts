@@ -190,7 +190,15 @@ async function generateSwagger() {
     { name: "token", in: "query", required: true, type: "string" },
   ];
   ensureAttendanceOperation("/attendance/user/status", "post", "Attendance User", "Get the authenticated employee attendance status");
-  ensureAttendanceOperation("/attendance/user/timings", "post", "Attendance User", "Record employee clock-in or clock-out", body({ type: "object", properties: { action: { type: "string", enum: ["CLOCK_IN", "CLOCK_OUT"] } }, required: ["action"] }));
+  ensureAttendanceOperation("/attendance/user/timings", "post", "Attendance User", "Record employee clock-in or clock-out with the action location", body({
+    type: "object",
+    properties: {
+      action: { type: "string", enum: ["CLOCK_IN", "CLOCK_OUT"], example: "CLOCK_IN" },
+      latitude: { type: "number", minimum: -90, maximum: 90, example: 10.7905 },
+      longitude: { type: "number", minimum: -180, maximum: 180, example: 78.7047 },
+    },
+    required: ["action", "latitude", "longitude"],
+  }));
   ensureAttendanceOperation("/attendance/user/month-summary", "post", "Attendance User", "Get the authenticated employee monthly attendance calendar and summary", body({ type: "object", properties: { year: { type: "integer", example: 2026 }, month: { type: "integer", example: 12 } }, required: ["year", "month"] }));
   ensureAttendanceOperation("/attendance/user/day-details", "post", "Attendance User", "Get the authenticated employee attendance details for a date", body({ type: "object", properties: { dateKey: { type: "string", example: "2026-12-05" } }, required: ["dateKey"] }));
   ensureAttendanceOperation("/attendance/admin/list", "post", "Attendance Admin", "List employee attendance for an admin-selected date using cursor pagination", body({ type: "object", properties: { dateKey: { type: "string", example: "2026-12-05" }, status: { type: "string", enum: ["all", "present", "absent"], example: "all", description: "all = employees with a meaningful working-day status; present = employees with at least one clock-in session; absent = past scheduled working days with no attendance after shift end. Employees with no attendance on a configured weekly holiday are omitted." }, limit: { type: "integer", example: 20 }, cursor: { type: "string", nullable: true }, search: { type: "string" } } }));
@@ -341,7 +349,8 @@ async function generateSwagger() {
       message: "Current attendance status fetched successfully",
       data: [{
         isClockedIn: false,
-        activeClockInAt: null,
+        elapsedMilliseconds: 0,
+        scheduledAutoClockOutAt: 1796128200000,
       }],
     },
   );
@@ -600,6 +609,17 @@ async function generateSwagger() {
     timingBody.properties.action.description = "CLOCK_IN or CLOCK_OUT.";
     timingBody.properties.action.enum = ["CLOCK_IN", "CLOCK_OUT"];
   }
+  if (timingBody?.properties?.latitude) {
+    timingBody.properties.latitude.description = "Latitude captured by the device at the clock-in or clock-out action (-90 to 90).";
+    timingBody.properties.latitude.minimum = -90;
+    timingBody.properties.latitude.maximum = 90;
+  }
+  if (timingBody?.properties?.longitude) {
+    timingBody.properties.longitude.description = "Longitude captured by the device at the clock-in or clock-out action (-180 to 180).";
+    timingBody.properties.longitude.minimum = -180;
+    timingBody.properties.longitude.maximum = 180;
+  }
+  if (timingBody) timingBody.required = ["action", "latitude", "longitude"];
   const reportBody = generated.paths?.["/attendance/admin/reports/preview"]?.post?.parameters
     ?.find((parameter: any) => parameter?.in === "body")?.schema;
   if (reportBody?.properties?.reportType) {

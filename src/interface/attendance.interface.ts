@@ -3,9 +3,16 @@ import type { Types } from "mongoose";
 export type AttendanceCurrentStatus = "CLOCKED_IN" | "CLOCKED_OUT";
 export type AttendanceScopeType = "GLOBAL" | "DISTRICT" | "CONSTITUENCY" | "PANJAYATH" | "EMPLOYEE";
 
+export interface IAttendanceCoordinates {
+  latitude: number;
+  longitude: number;
+}
+
 export interface IAttendanceSession {
   clockInAt: number;
+  clockInLocation?: IAttendanceCoordinates;
   clockOutAt?: number;
+  clockOutLocation?: IAttendanceCoordinates;
   autoClockedOut?: boolean;
 }
 

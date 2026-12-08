@@ -38,9 +38,9 @@ router.post(
 router.post(
   "/timings",
   /* #swagger.tags = ['Attendance User'] */
-  /* #swagger.summary = 'Record employee clock-in or clock-out' */
+  /* #swagger.summary = 'Record employee clock-in or clock-out with GPS coordinates' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { action: 'CLOCK_IN' } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { action: 'CLOCK_IN', latitude: 10.7905, longitude: 78.7047 } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   controller.timings

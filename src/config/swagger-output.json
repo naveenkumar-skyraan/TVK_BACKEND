@@ -3401,7 +3401,8 @@
                 "data": [
                   {
                     "isClockedIn": false,
-                    "activeClockInAt": null
+                    "elapsedMilliseconds": 0,
+                    "scheduledAutoClockOutAt": 1796128200000
                   }
                 ]
               }
@@ -3429,7 +3430,7 @@
         "tags": [
           "Attendance User"
         ],
-        "summary": "Record employee clock-in or clock-out",
+        "summary": "Record employee clock-in or clock-out with GPS coordinates",
         "parameters": [
           {
             "name": "body",
@@ -3446,8 +3447,27 @@
                     "CLOCK_IN",
                     "CLOCK_OUT"
                   ]
+                },
+                "latitude": {
+                  "type": "number",
+                  "example": 10.7905,
+                  "description": "Latitude captured by the device at the clock-in or clock-out action (-90 to 90).",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "longitude": {
+                  "type": "number",
+                  "example": 78.7047,
+                  "description": "Longitude captured by the device at the clock-in or clock-out action (-180 to 180).",
+                  "minimum": -180,
+                  "maximum": 180
                 }
-              }
+              },
+              "required": [
+                "action",
+                "latitude",
+                "longitude"
+              ]
             }
           }
         ],

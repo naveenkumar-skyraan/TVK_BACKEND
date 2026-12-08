@@ -1,11 +1,21 @@
 import mongoose, { Schema } from "mongoose";
 import type { IAttendanceRecord, IAttendanceSession } from "../interface/attendance.interface.js";
 
+const attendanceCoordinatesSchema = new Schema(
+  {
+    latitude: { type: Number, required: true, min: -90, max: 90 },
+    longitude: { type: Number, required: true, min: -180, max: 180 },
+  },
+  { _id: false }
+);
+
 const attendanceSessionSchema = new Schema<IAttendanceSession>(
   {
     clockInAt: { type: Number, required: true, min: 1 },
+    clockInLocation: { type: attendanceCoordinatesSchema },
     // Intentionally optional while the employee is currently clocked in.
     clockOutAt: { type: Number, min: 1 },
+    clockOutLocation: { type: attendanceCoordinatesSchema },
     autoClockedOut: { type: Boolean, default: false },
   },
   { _id: false }

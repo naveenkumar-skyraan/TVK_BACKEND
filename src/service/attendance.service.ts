@@ -84,40 +84,67 @@ export class AttendanceService {
       // Policy resolution remains inside the auto-clock-out service.
       await this.autoClockOutService.closeOverdueForEmployee(employeeId);
 
+      const employeeObjectId = toObjectId(employeeId);
       const activeRecord = await AttendanceModel.findOne({
-        employeeId: toObjectId(employeeId),
+        employeeId: employeeObjectId,
         currentStatus: "CLOCKED_IN",
         sessions: { $elemMatch: { clockOutAt: { $exists: false } } },
       })
-        .select("sessions")
+        .select("dateKey sessions")
         .lean();
 
       const activeSession = [...(activeRecord?.sessions || [])]
         .reverse()
         .find((session: any) => session.clockOutAt === undefined);
 
-      if (activeSession) {
+      if (activeRecord && activeSession) {
+        const policy = await this.policyService.getPolicyForDate(employeeId, activeRecord.dateKey);
+        const now = Date.now();
+        const activeClockInAt = Number(activeSession.clockInAt);
         return success("Current attendance status fetched successfully", {
           isClockedIn: true,
-          activeClockInAt: Number(activeSession.clockInAt),
+          elapsedMilliseconds: Math.max(0, now - activeClockInAt),
+          scheduledAutoClockOutAt: getIstTimestampForDateTime(activeRecord.dateKey, policy.shiftEndTime),
         });
       }
 
+      const todayDateKey = getIstDateKey();
+      const policy = await this.policyService.getPolicyForDate(employeeId, todayDateKey);
       return success("Current attendance status fetched successfully", {
         isClockedIn: false,
-        activeClockInAt: null,
+        elapsedMilliseconds: 0,
+        scheduledAutoClockOutAt: getIstTimestampForDateTime(todayDateKey, policy.shiftEndTime),
       });
     } catch (error: any) {
       return failure("Unable to fetch attendance status", [error.message]);
     }
   }
 
-  async recordTiming(employeeId: string, actionInput: string): Promise<any> {
+  async recordTiming(
+    employeeId: string,
+    actionInput: string,
+    latitudeInput: unknown,
+    longitudeInput: unknown,
+  ): Promise<any> {
     try {
       const action = String(actionInput || "").trim().toUpperCase();
       if (!["CLOCK_IN", "CLOCK_OUT"].includes(action)) {
         return failure("Action must be CLOCK_IN or CLOCK_OUT");
       }
+
+      const hasLatitude = latitudeInput !== undefined && latitudeInput !== null && String(latitudeInput).trim() !== "";
+      const hasLongitude = longitudeInput !== undefined && longitudeInput !== null && String(longitudeInput).trim() !== "";
+      if (!hasLatitude || !hasLongitude) {
+        return failure("Latitude and longitude are required");
+      }
+
+      const latitude = Number(latitudeInput);
+      const longitude = Number(longitudeInput);
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+          !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+        return failure("Provide valid latitude (-90 to 90) and longitude (-180 to 180)");
+      }
+      const location = { latitude, longitude };
 
       const employeeObjectId = toObjectId(employeeId);
       const timestamp = Date.now();
@@ -194,7 +221,7 @@ export class AttendanceService {
             sessions: { $not: { $elemMatch: { clockOutAt: { $exists: false } } } },
           },
           {
-            $push: { sessions: { clockInAt: timestamp } },
+            $push: { sessions: { clockInAt: timestamp, clockInLocation: location } },
             $set: { currentStatus: "CLOCKED_IN", lastActionAt: timestamp },
           },
           { new: true, runValidators: true }
@@ -232,6 +259,7 @@ export class AttendanceService {
         {
           $set: {
             "sessions.$.clockOutAt": timestamp,
+            "sessions.$.clockOutLocation": location,
             "sessions.$.autoClockedOut": false,
             currentStatus: "CLOCKED_OUT",
             lastActionAt: timestamp,

@@ -11,7 +11,12 @@ export class AttendanceController {
   };
 
   timings: RequestHandler = async (req, res) => {
-    const result = await this.attendanceService.recordTiming(req.user!.id, String(req.body?.action || ""));
+    const result = await this.attendanceService.recordTiming(
+      req.user!.id,
+      String(req.body?.action || ""),
+      req.body?.latitude,
+      req.body?.longitude,
+    );
     if (!result.status) {
       const message = String(result.message || "");
       const httpStatus = message.includes("already clocked in") || message.includes("not currently clocked in") ||
