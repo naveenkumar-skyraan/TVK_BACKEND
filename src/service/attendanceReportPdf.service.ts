@@ -8,7 +8,7 @@ import { getApiBaseUrl } from "../helper/apiBaseUrl.js";
 import { buildAttendanceReportHtml } from "./attendanceReportTemplates.js";
 
 const serviceDirectory = path.dirname(fileURLToPath(import.meta.url));
-const reportDirectory = path.resolve(serviceDirectory, "../../private/attendance-reports");
+const reportDirectory = path.resolve(process.cwd(), "private_uploads");
 const REPORT_LINK_TTL_SECONDS = 30 * 60;
 
 const getReportLinkSecret = () => {

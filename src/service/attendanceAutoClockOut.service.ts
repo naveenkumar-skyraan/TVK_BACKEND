@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 import { AttendanceModel } from "../model/attendance.schema.js";
+import { AttendanceTrackingSessionModel } from "../model/attendanceTrackingSession.schema.js";
+import { attendanceTrackingDatabaseInitialized } from "../db/attendanceTrackingDatabase.js";
 import { AttendancePolicyService } from "./attendancePolicy.service.js";
 import { getIstTimestampForDateTime } from "../helper/istDate.js";
 
@@ -41,7 +43,27 @@ const closeRecordAtShiftEnd = async (record: any, now: number): Promise<number |
     { new: true, runValidators: true }
   ).lean();
 
-  return updated ? autoClockOutAt : null;
+  if (updated) {
+    if (attendanceTrackingDatabaseInitialized) {
+      try {
+        await AttendanceTrackingSessionModel.updateOne(
+          {
+            employeeId: record.employeeId,
+            attendanceClockInAt: Number(openSession.clockInAt),
+            status: "ACTIVE",
+          },
+          { $set: { status: "COMPLETED", endedAt: autoClockOutAt, endReason: "AUTO_CLOCK_OUT" } }
+        );
+      } catch (trackingError: any) {
+        console.error(
+          "Unable to close linked tracking session after automatic clock-out:",
+          trackingError?.message || trackingError
+        );
+      }
+    }
+    return autoClockOutAt;
+  }
+  return null;
 };
 
 export class AttendanceAutoClockOutService {

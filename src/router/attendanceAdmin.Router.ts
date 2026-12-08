@@ -3,11 +3,20 @@ import mongoose from "mongoose";
 import { AuthClass } from "../middleware/auth.middleware.js";
 import { requireTaskAdmin } from "../middleware/task.middleware.js";
 import { userModulesDatabaseInitialized } from "../db/userModulesDatabase.js";
+import { attendanceTrackingDatabaseInitialized } from "../db/attendanceTrackingDatabase.js";
 import { AttendanceAdminController } from "../controller/attendanceAdmin.controller.js";
+import { AttendanceTrackingController } from "../controller/attendanceTracking.controller.js";
 
 const router = express.Router();
 const authClass = new AuthClass();
 const controller = new AttendanceAdminController();
+const trackingController = new AttendanceTrackingController();
+const trackingDatabaseReady = (_req: any, res: any, next: any) => {
+  if (mongoose.connection.readyState !== 1 || !attendanceTrackingDatabaseInitialized) {
+    return res.status(503).json({ status: 0, message: "Location tracking service is temporarily unavailable", data: [] });
+  }
+  next();
+};
 
 router.use((_req, res, next) => {
   if (mongoose.connection.readyState !== 1 || !userModulesDatabaseInitialized) {
@@ -72,6 +81,31 @@ router.get(
   /* #swagger.produces = ['application/pdf'] */
   /* #swagger.security = [] */
   controller.reportFile
+);
+
+
+router.post(
+  "/tracking/day-history",
+  /* #swagger.tags = ['Tracking Admin'] */
+  /* #swagger.summary = 'Get one employee day tracking sessions, trips, visits, spots and tracking health' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', dateKey: '2026-12-07' } } */
+  trackingDatabaseReady,
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  trackingController.adminDayHistory
+);
+
+router.post(
+  "/tracking/route-points",
+  /* #swagger.tags = ['Tracking Admin'] */
+  /* #swagger.summary = 'Get cursor-paginated GPS route points for a tracking session or one trip' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { trackingSessionId: '64f000000000000000000001', tripId: 'trip-001', limit: 500, cursor: null } } */
+  trackingDatabaseReady,
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  trackingController.adminRoutePoints
 );
 
 export default router;

@@ -20,6 +20,7 @@ import routerAdmin from "./router/admin.Router.js";
 import taskRouter from "./router/task.Router.js";
 import { initializeTaskDatabase } from "./db/taskDatabase.js";
 import { initializeUserModulesDatabase } from "./db/userModulesDatabase.js";
+import { initializeAttendanceTrackingDatabase } from "./db/attendanceTrackingDatabase.js";
 import attendanceUserRouter from "./router/attendanceUser.Router.js";
 import attendanceAdminRouter from "./router/attendanceAdmin.Router.js";
 import noteRouter from "./router/note.Router.js";
@@ -46,7 +47,7 @@ swaggerDocument.schemes = [swaggerBaseUrl.protocol.replace(":", "")];
 
 
 
-app.use(express.json())
+app.use(express.json({ limit: "512kb" }))
 app.use(express.urlencoded({extended:true}))
 app.use(cors())
 
@@ -83,6 +84,11 @@ const startServer = async () => {
     console.error("Attendance, Notes and Attendance Policies database initialization failed:", error);
   }
   if (userModulesReady) startAttendanceAutoClockOutScheduler();
+  try {
+    await initializeAttendanceTrackingDatabase();
+  } catch (error) {
+    console.error("Attendance location tracking database initialization failed. Existing attendance APIs remain available:", error);
+  }
   try {
     await initializePeopleIssuesDatabase();
   } catch (error) {

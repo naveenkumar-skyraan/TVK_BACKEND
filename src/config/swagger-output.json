@@ -3400,31 +3400,8 @@
                 "message": "Current attendance status fetched successfully",
                 "data": [
                   {
-                    "currentStatus": "clocked_out",
                     "isClockedIn": false,
-                    "activeClockInAt": null,
-                    "elapsedMilliseconds": 0,
-                    "activeDateKey": null,
-                    "lastActionAt": null,
-                    "shiftStartTime": "09:00",
-                    "shiftEndTime": "18:00",
-                    "scheduledAutoClockOutAt": 1796128200000,
-                    "attendancePolicy": {
-                      "scopeType": "GLOBAL",
-                      "scopeKey": "GLOBAL",
-                      "effectiveFrom": "2000-01-01",
-                      "sundayOff": true,
-                      "saturdayOffOccurrences": [
-                        1,
-                        2,
-                        3,
-                        4,
-                        5
-                      ],
-                      "shiftStartTime": "09:00",
-                      "shiftEndTime": "18:00",
-                      "priority": 0
-                    }
+                    "activeClockInAt": null
                   }
                 ]
               }
@@ -3484,29 +3461,9 @@
                 "message": "Clock-in recorded successfully",
                 "data": [
                   {
-                    "action": "CLOCK_IN",
                     "timestamp": 1796115600000,
-                    "dateKey": "2026-12-01",
-                    "currentStatus": "clocked_in",
                     "isClockedIn": true,
-                    "autoClockOutAt": 1796128200000,
-                    "shiftEndTime": "18:00",
-                    "attendancePolicy": {
-                      "scopeType": "GLOBAL",
-                      "scopeKey": "GLOBAL",
-                      "effectiveFrom": "2000-01-01",
-                      "sundayOff": true,
-                      "saturdayOffOccurrences": [
-                        1,
-                        2,
-                        3,
-                        4,
-                        5
-                      ],
-                      "shiftStartTime": "09:00",
-                      "shiftEndTime": "18:00",
-                      "priority": 0
-                    }
+                    "autoClockedOut": false
                   }
                 ]
               }
@@ -3705,6 +3662,226 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/tracking/session/start": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Start or resume the authenticated employee tracking session for the active attendance session",
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/tracking/session/stop": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Stop the authenticated employee tracking session",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/tracking/points/batch": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Upload a batch of raw GPS location points for historical route storage",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "pointId": {
+                        "type": "string",
+                        "example": "point-001"
+                      },
+                      "sequence": {
+                        "type": "number",
+                        "example": 1
+                      },
+                      "capturedAt": {
+                        "type": "number",
+                        "example": 1796634030000
+                      },
+                      "latitude": {
+                        "type": "number",
+                        "example": 10.7905
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "example": 78.7047
+                      },
+                      "accuracyMeters": {
+                        "type": "number",
+                        "example": 8.5
+                      },
+                      "speedMps": {
+                        "type": "number",
+                        "example": 2.4
+                      },
+                      "headingDegrees": {
+                        "type": "number",
+                        "example": 120
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/tracking/events/batch": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Upload visit, spot, trip and heartbeat tracking events",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "eventId": {
+                        "type": "string",
+                        "example": "event-001"
+                      },
+                      "eventType": {
+                        "type": "string",
+                        "example": "trip"
+                      },
+                      "action": {
+                        "type": "string",
+                        "example": "start"
+                      },
+                      "occurredAt": {
+                        "type": "number",
+                        "example": 1796634030000
+                      },
+                      "tripId": {
+                        "type": "string",
+                        "example": "trip-001"
+                      },
+                      "latitude": {
+                        "type": "number",
+                        "example": 10.7905
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "example": 78.7047
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
           "403": {
             "description": "Forbidden"
           },
@@ -4118,6 +4295,99 @@
           }
         },
         "security": []
+      }
+    },
+    "/attendance/admin/tracking/day-history": {
+      "post": {
+        "tags": [
+          "Tracking Admin"
+        ],
+        "summary": "Get one employee day tracking sessions, trips, visits, spots and tracking health",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-07"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/admin/tracking/route-points": {
+      "post": {
+        "tags": [
+          "Tracking Admin"
+        ],
+        "summary": "Get cursor-paginated GPS route points for a tracking session or one trip",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "tripId": {
+                  "type": "string",
+                  "example": "trip-001"
+                },
+                "limit": {
+                  "type": "number",
+                  "example": 500
+                },
+                "cursor": {}
+              }
+            }
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/notes/create": {

@@ -42,7 +42,6 @@ export const initializeUserModulesDatabase = async (): Promise<void> => {
     const { AttendanceModel } = await import("../model/attendance.schema.js");
     const { NoteModel } = await import("../model/note.schema.js");
     const { AttendancePolicyModel } = await import("../model/attendancePolicy.schema.js");
-
     await ensureCollectionAndIndexes(AttendanceModel);
     await ensureCollectionAndIndexes(NoteModel);
     await ensureCollectionAndIndexes(AttendancePolicyModel);

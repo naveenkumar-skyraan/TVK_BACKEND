@@ -59,6 +59,8 @@ async function generateSwagger() {
 
       if (path.startsWith("/task/admin/")) operation.tags = ["Task Admin"];
       else if (path.startsWith("/task/")) operation.tags = ["Task User"];
+      else if (path.startsWith("/attendance/admin/tracking/")) operation.tags = ["Tracking Admin"];
+      else if (path.startsWith("/attendance/user/tracking/")) operation.tags = ["Tracking Ingestion"];
       else if (path.startsWith("/attendance/admin/")) operation.tags = ["Attendance Admin"];
       else if (path.startsWith("/attendance/user/")) operation.tags = ["Attendance User"];
       else if (path.startsWith("/people-issues/admin/"))
@@ -161,7 +163,7 @@ async function generateSwagger() {
   const ensureAttendanceOperation = (
     path: string,
     method: "post" | "get",
-    tag: "Attendance User" | "Attendance Admin",
+    tag: "Attendance User" | "Attendance Admin" | "Tracking Ingestion" | "Tracking Admin",
     summary: string,
     parameters: any[] = [],
     produces?: string[],
@@ -196,6 +198,104 @@ async function generateSwagger() {
   ensureAttendanceOperation("/attendance/admin/day-details", "post", "Attendance Admin", "Get the selected employee attendance details for a date", body({ type: "object", properties: { employeeId: { type: "string" }, dateKey: { type: "string", example: "2026-12-05" } }, required: ["employeeId", "dateKey"] }));
   ensureAttendanceOperation("/attendance/admin/reports/preview", "post", "Attendance Admin", "Generate an attendance PDF and return one signed file URL", body({ type: "object", properties: { employeeId: { type: "string" }, reportType: { type: "string", enum: ["daily", "monthly", "yearly", "custom"] }, dateKey: { type: "string" }, month: { type: "integer" }, year: { type: "integer" }, startDate: { type: "string" }, endDate: { type: "string" } }, required: ["employeeId", "reportType"] }));
   ensureAttendanceOperation("/attendance/admin/reports/{reportId}/file", "get", "Attendance Admin", "Preview or download the generated PDF", [...signedQuery, { name: "download", in: "query", required: false, type: "boolean", default: false }], ["application/pdf"]);
+
+  ensureAttendanceOperation(
+    "/attendance/user/tracking/session/start",
+    "post",
+    "Tracking Ingestion",
+    "Start or resume location tracking for the employee's active attendance session"
+  );
+  ensureAttendanceOperation(
+    "/attendance/user/tracking/session/stop",
+    "post",
+    "Tracking Ingestion",
+    "Stop the employee's location tracking session",
+    body({ type: "object", properties: { trackingSessionId: { type: "string", example: "64f000000000000000000001" } }, required: ["trackingSessionId"] })
+  );
+  ensureAttendanceOperation(
+    "/attendance/user/tracking/points/batch",
+    "post",
+    "Tracking Ingestion",
+    "Upload raw GPS samples for historical route storage",
+    body({
+      type: "object",
+      properties: {
+        trackingSessionId: { type: "string" },
+        points: {
+          type: "array",
+          minItems: 1,
+          maxItems: 500,
+          items: {
+            type: "object",
+            properties: {
+              pointId: { type: "string", example: "point-001" },
+              sequence: { type: "integer", example: 1 },
+              capturedAt: { type: "integer", example: 1796634030000, description: "Unix timestamp in milliseconds" },
+              latitude: { type: "number", example: 10.7905 },
+              longitude: { type: "number", example: 78.7047 },
+              accuracyMeters: { type: "number", example: 8.5 },
+              speedMps: { type: "number", example: 2.4 },
+              headingDegrees: { type: "number", example: 120 }
+            },
+            required: ["pointId", "capturedAt", "latitude", "longitude"]
+          }
+        }
+      },
+      required: ["trackingSessionId", "points"]
+    })
+  );
+  ensureAttendanceOperation(
+    "/attendance/user/tracking/events/batch",
+    "post",
+    "Tracking Ingestion",
+    "Upload visit, spot, trip and heartbeat events",
+    body({
+      type: "object",
+      properties: {
+        trackingSessionId: { type: "string" },
+        events: {
+          type: "array",
+          minItems: 1,
+          maxItems: 500,
+          items: {
+            type: "object",
+            properties: {
+              eventId: { type: "string", example: "event-001" },
+              eventType: { type: "string", enum: ["visit", "spot", "trip", "heartbeat"] },
+              action: { type: "string", enum: ["arrive", "depart", "mark", "start", "end", "ping"] },
+              occurredAt: { type: "integer", example: 1796634030000, description: "Unix timestamp in milliseconds" },
+              tripId: { type: "string" },
+              visitId: { type: "string" },
+              placeId: { type: "string" },
+              placeName: { type: "string" },
+              label: { type: "string" },
+              latitude: { type: "number" },
+              longitude: { type: "number" },
+              batteryPercent: { type: "number" },
+              networkType: { type: "string" }
+            },
+            required: ["eventId", "eventType", "occurredAt"]
+          }
+        }
+      },
+      required: ["trackingSessionId", "events"]
+    })
+  );
+  ensureAttendanceOperation(
+    "/attendance/admin/tracking/day-history",
+    "post",
+    "Tracking Admin",
+    "Get an employee's tracking sessions, trips, visits and spots for a date",
+    body({ type: "object", properties: { employeeId: { type: "string" }, dateKey: { type: "string", example: "2026-12-07" } }, required: ["employeeId", "dateKey"] })
+  );
+  ensureAttendanceOperation(
+    "/attendance/admin/tracking/route-points",
+    "post",
+    "Tracking Admin",
+    "Get cursor-paginated route points for a tracking session or trip",
+    body({ type: "object", properties: { trackingSessionId: { type: "string" }, tripId: { type: "string" }, limit: { type: "integer", example: 500 }, cursor: { type: "string", nullable: true } }, required: ["trackingSessionId"] })
+  );
+
   const attendanceReportFileOperation = generated.paths?.["/attendance/admin/reports/{reportId}/file"]?.get;
   if (attendanceReportFileOperation) attendanceReportFileOperation.security = [];
 
@@ -232,17 +332,6 @@ async function generateSwagger() {
     image: "employee-image.jpg",
     employeeCode: "TVK001",
   };
-  const policyExample = {
-    scopeType: "GLOBAL",
-    scopeKey: "GLOBAL",
-    effectiveFrom: "2000-01-01",
-    sundayOff: true,
-    saturdayOffOccurrences: [1, 2, 3, 4, 5],
-    shiftStartTime: "09:00",
-    shiftEndTime: "18:00",
-    priority: 0,
-  };
-
   setAttendance200(
     "/attendance/user/status",
     "post",
@@ -251,16 +340,8 @@ async function generateSwagger() {
       status: 1,
       message: "Current attendance status fetched successfully",
       data: [{
-        currentStatus: "clocked_out",
         isClockedIn: false,
         activeClockInAt: null,
-        elapsedMilliseconds: 0,
-        activeDateKey: null,
-        lastActionAt: null,
-        shiftStartTime: "09:00",
-        shiftEndTime: "18:00",
-        scheduledAutoClockOutAt: 1796128200000,
-        attendancePolicy: policyExample,
       }],
     },
   );
@@ -272,14 +353,9 @@ async function generateSwagger() {
       status: 1,
       message: "Clock-in recorded successfully",
       data: [{
-        action: "CLOCK_IN",
         timestamp: 1796115600000,
-        dateKey: "2026-12-01",
-        currentStatus: "clocked_in",
         isClockedIn: true,
-        autoClockOutAt: 1796128200000,
-        shiftEndTime: "18:00",
-        attendancePolicy: policyExample,
+        autoClockedOut: false,
       }],
     },
   );

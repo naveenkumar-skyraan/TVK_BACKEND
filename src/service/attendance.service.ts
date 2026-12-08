@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 import { AttendanceModel } from "../model/attendance.schema.js";
+import { AttendanceTrackingSessionModel } from "../model/attendanceTrackingSession.schema.js";
+import { attendanceTrackingDatabaseInitialized } from "../db/attendanceTrackingDatabase.js";
 import { getIstDateKey, getMonthDateKeys, getIstTimestampForDateTime, isValidDateKey } from "../helper/istDate.js";
 import { getAttendanceDayClassification, getAttendanceDayStatus, getAttendancePolicySummary } from "../helper/attendanceDay.js";
 import { AttendancePolicyService } from "./attendancePolicy.service.js";
@@ -78,56 +80,32 @@ export class AttendanceService {
 
   async getCurrentStatus(employeeId: string): Promise<any> {
     try {
+      // Close an overdue session before reporting the current state.
+      // Policy resolution remains inside the auto-clock-out service.
       await this.autoClockOutService.closeOverdueForEmployee(employeeId);
-      const employeeObjectId = toObjectId(employeeId);
-      const todayDateKey = getIstDateKey();
-      const activeRecord = await AttendanceModel.findOne({
-        employeeId: employeeObjectId,
-        currentStatus: "CLOCKED_IN",
-      }).lean();
 
-      if (activeRecord) {
-        const activeSession = [...(activeRecord.sessions || [])]
-          .reverse()
-          .find((session: any) => session.clockOutAt === undefined);
-        if (activeSession) {
-          const activePolicy = await this.policyService.getPolicyForDate(employeeId, activeRecord.dateKey);
-          const activeShiftEndAt = getIstTimestampForDateTime(activeRecord.dateKey, activePolicy.shiftEndTime);
-          const now = Date.now();
-          const activeClockInAt = Number(activeSession.clockInAt);
-          return success("Current attendance status fetched successfully", {
-            currentStatus: "CLOCKED_IN",
-            isClockedIn: true,
-            activeClockInAt,
-            elapsedMilliseconds: Math.max(0, now - activeClockInAt),
-            activeDateKey: activeRecord.dateKey,
-            lastActionAt: activeRecord.lastActionAt ?? activeClockInAt,
-            shiftStartTime: activePolicy.shiftStartTime,
-            shiftEndTime: activePolicy.shiftEndTime,
-            scheduledAutoClockOutAt: activeShiftEndAt,
-            attendancePolicy: getAttendancePolicySummary(activePolicy),
-          });
-        }
+      const activeRecord = await AttendanceModel.findOne({
+        employeeId: toObjectId(employeeId),
+        currentStatus: "CLOCKED_IN",
+        sessions: { $elemMatch: { clockOutAt: { $exists: false } } },
+      })
+        .select("sessions")
+        .lean();
+
+      const activeSession = [...(activeRecord?.sessions || [])]
+        .reverse()
+        .find((session: any) => session.clockOutAt === undefined);
+
+      if (activeSession) {
+        return success("Current attendance status fetched successfully", {
+          isClockedIn: true,
+          activeClockInAt: Number(activeSession.clockInAt),
+        });
       }
 
-      const policy = await this.policyService.getPolicyForDate(employeeId, todayDateKey);
-      const shiftEndAt = getIstTimestampForDateTime(todayDateKey, policy.shiftEndTime);
-      const todayRecord = await AttendanceModel.findOne({
-        employeeId: employeeObjectId,
-        dateKey: todayDateKey,
-      }).lean();
-
       return success("Current attendance status fetched successfully", {
-        currentStatus: "CLOCKED_OUT",
         isClockedIn: false,
         activeClockInAt: null,
-        elapsedMilliseconds: 0,
-        activeDateKey: null,
-        lastActionAt: todayRecord?.lastActionAt ?? null,
-        shiftStartTime: policy.shiftStartTime,
-        shiftEndTime: policy.shiftEndTime,
-        scheduledAutoClockOutAt: shiftEndAt,
-        attendancePolicy: getAttendancePolicySummary(policy),
       });
     } catch (error: any) {
       return failure("Unable to fetch attendance status", [error.message]);
@@ -147,8 +125,9 @@ export class AttendanceService {
       const autoClosedAt = await this.autoClockOutService.closeOverdueForEmployee(employeeId);
       if (action === "CLOCK_OUT" && autoClosedAt !== null) {
         return success("Your attendance was automatically clocked out at the scheduled shift end", {
-          action: "CLOCK_OUT", timestamp: autoClosedAt, dateKey: getIstDateKey(autoClosedAt),
-          currentStatus: "CLOCKED_OUT", isClockedIn: false, autoClockedOut: true,
+          timestamp: autoClosedAt,
+          isClockedIn: false,
+          autoClockedOut: true,
         });
       }
       if (action === "CLOCK_OUT") {
@@ -161,8 +140,9 @@ export class AttendanceService {
           .find((session: any) => session.autoClockedOut === true && session.clockOutAt !== undefined);
         if (autoClosedSession) {
           return success("Your attendance was already automatically clocked out at the scheduled shift end", {
-            action: "CLOCK_OUT", timestamp: Number(autoClosedSession.clockOutAt), dateKey,
-            currentStatus: "CLOCKED_OUT", isClockedIn: false, autoClockedOut: true,
+            timestamp: Number(autoClosedSession.clockOutAt),
+            isClockedIn: false,
+            autoClockedOut: true,
           });
         }
       }
@@ -171,9 +151,7 @@ export class AttendanceService {
 
       if (action === "CLOCK_IN") {
         if (timestamp >= shiftEndAt) {
-          return failure(`Clock-in is unavailable after the scheduled shift end (${policy.shiftEndTime} IST)`, {
-            currentStatus: "CLOCKED_OUT", isClockedIn: false, shiftEndTime: policy.shiftEndTime,
-          });
+          return failure(`Clock-in is unavailable after the scheduled shift end (${policy.shiftEndTime} IST)`);
         }
         const activeRecord = await AttendanceModel.findOne({
           employeeId: employeeObjectId,
@@ -183,9 +161,8 @@ export class AttendanceService {
           const activeSession = [...activeRecord.sessions].reverse()
             .find((session: any) => session.clockOutAt === undefined);
           return failure("You are already clocked in. Please clock out before starting another session", {
-            currentStatus: "CLOCKED_IN",
+            isClockedIn: true,
             activeClockInAt: activeSession?.clockInAt ?? null,
-            activeDateKey: activeRecord.dateKey,
           });
         }
 
@@ -228,14 +205,9 @@ export class AttendanceService {
         }
 
         return success("Clock-in recorded successfully", {
-          action: "CLOCK_IN",
           timestamp,
-          dateKey,
-          currentStatus: "CLOCKED_IN",
           isClockedIn: true,
-          autoClockOutAt: shiftEndAt,
-          shiftEndTime: policy.shiftEndTime,
-          attendancePolicy: getAttendancePolicySummary(policy),
+          autoClockedOut: false,
         });
       }
 
@@ -246,12 +218,11 @@ export class AttendanceService {
       }).sort({ dateKey: -1 });
 
       if (!activeRecord) {
-        return failure("You are not currently clocked in. Please clock in before clocking out", {
-          currentStatus: "CLOCKED_OUT",
-          isClockedIn: false,
-        });
+        return failure("You are not currently clocked in. Please clock in before clocking out");
       }
 
+      const openAttendanceSession = [...(activeRecord.sessions || [])].reverse()
+        .find((session: any) => session?.clockOutAt === undefined);
       const updated = await AttendanceModel.findOneAndUpdate(
         {
           _id: activeRecord._id,
@@ -271,11 +242,23 @@ export class AttendanceService {
 
       if (!updated) return failure("The attendance session has already been closed");
 
+      if (openAttendanceSession && attendanceTrackingDatabaseInitialized) {
+        try {
+          await AttendanceTrackingSessionModel.updateOne(
+            {
+              employeeId: employeeObjectId,
+              attendanceClockInAt: Number(openAttendanceSession.clockInAt),
+              status: "ACTIVE",
+            },
+            { $set: { status: "COMPLETED", endedAt: timestamp, endReason: "CLOCK_OUT" } }
+          );
+        } catch (trackingError: any) {
+          console.error("Unable to close linked tracking session after clock-out:", trackingError?.message || trackingError);
+        }
+      }
+
       return success("Clock-out recorded successfully", {
-        action: "CLOCK_OUT",
         timestamp,
-        dateKey: updated.dateKey,
-        currentStatus: "CLOCKED_OUT",
         isClockedIn: false,
         autoClockedOut: false,
       });
