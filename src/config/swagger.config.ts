@@ -343,13 +343,13 @@ async function generateSwagger() {
   setAttendance200(
     "/attendance/user/status",
     "post",
-    "Attendance status.",
+    "Attendance status. elapsedMilliseconds is the cumulative working duration for the attendance date: completed sessions plus the current open session when clocked in. The value is in milliseconds.",
     {
       status: 1,
       message: "Current attendance status fetched successfully",
       data: [{
-        isClockedIn: false,
-        elapsedMilliseconds: 0,
+        isClockedIn: true,
+        elapsedMilliseconds: 16200000,
         scheduledAutoClockOutAt: 1796128200000,
       }],
     },

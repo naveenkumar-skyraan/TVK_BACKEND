@@ -81,39 +81,46 @@ export class AttendanceService {
   async getCurrentStatus(employeeId: string): Promise<any> {
     try {
       // Close an overdue session before reporting the current state.
-      // Policy resolution remains inside the auto-clock-out service.
+      // This preserves the existing automatic clock-out behaviour.
       await this.autoClockOutService.closeOverdueForEmployee(employeeId);
 
       const employeeObjectId = toObjectId(employeeId);
+      const todayDateKey = getIstDateKey();
+
+      // Find an open session first. If there is none, load today's record so
+      // completed sessions are still included in elapsedMilliseconds.
       const activeRecord = await AttendanceModel.findOne({
         employeeId: employeeObjectId,
         currentStatus: "CLOCKED_IN",
         sessions: { $elemMatch: { clockOutAt: { $exists: false } } },
       })
-        .select("dateKey sessions")
+        .select("dateKey sessions currentStatus")
         .lean();
 
-      const activeSession = [...(activeRecord?.sessions || [])]
+      const attendanceRecord = activeRecord || await AttendanceModel.findOne({
+        employeeId: employeeObjectId,
+        dateKey: todayDateKey,
+      })
+        .select("dateKey sessions currentStatus")
+        .lean();
+
+      const attendanceDateKey = attendanceRecord?.dateKey || todayDateKey;
+      const sessions = Array.isArray(attendanceRecord?.sessions) ? attendanceRecord.sessions : [];
+      const activeSession = [...sessions]
         .reverse()
-        .find((session: any) => session.clockOutAt === undefined);
+        .find((session: any) => session?.clockOutAt === undefined);
+      const isClockedIn = Boolean(activeRecord && activeSession);
 
-      if (activeRecord && activeSession) {
-        const policy = await this.policyService.getPolicyForDate(employeeId, activeRecord.dateKey);
-        const now = Date.now();
-        const activeClockInAt = Number(activeSession.clockInAt);
-        return success("Current attendance status fetched successfully", {
-          isClockedIn: true,
-          elapsedMilliseconds: Math.max(0, now - activeClockInAt),
-          scheduledAutoClockOutAt: getIstTimestampForDateTime(activeRecord.dateKey, policy.shiftEndTime),
-        });
-      }
+      // Use the same duration calculation as daily and monthly summaries:
+      // completed sessions + the currently open session (if any).
+      const now = Date.now();
+      const durations = calculateDurations(sessions, now);
+      const policy = await this.policyService.getPolicyForDate(employeeId, attendanceDateKey);
 
-      const todayDateKey = getIstDateKey();
-      const policy = await this.policyService.getPolicyForDate(employeeId, todayDateKey);
       return success("Current attendance status fetched successfully", {
-        isClockedIn: false,
-        elapsedMilliseconds: 0,
-        scheduledAutoClockOutAt: getIstTimestampForDateTime(todayDateKey, policy.shiftEndTime),
+        isClockedIn,
+        elapsedMilliseconds: durations.workingMilliseconds,
+        scheduledAutoClockOutAt: getIstTimestampForDateTime(attendanceDateKey, policy.shiftEndTime),
       });
     } catch (error: any) {
       return failure("Unable to fetch attendance status", [error.message]);
