@@ -32,7 +32,7 @@ const normalizePolicy = (policy: any): IResolvedAttendancePolicy => ({
     ? [...policy.saturdayOffOccurrences].filter((value: number) => Number.isInteger(value) && value >= 1 && value <= 5)
     : [1, 2, 3, 4, 5],
   shiftStartTime: policy.shiftStartTime || "09:00",
-  shiftEndTime: policy.shiftEndTime || "18:00",
+  shiftEndTime: policy.shiftEndTime || "21:00",
   priority: Number(policy.priority || 0),
 });
 

@@ -77,7 +77,7 @@ const dailyTimelineSvg = (day: any, generatedAt: number) => {
   const width = 660, left = 36, right = 632, y = 44;
   const all = sessions.flatMap((session: any) => [Number(session.clockInAt), session.clockOutAt === undefined ? null : Number(session.clockOutAt)]).filter((x: any) => x !== null && Number.isFinite(x));
   const policyStart = day?.shiftStartTime || "09:00";
-  const policyEnd = day?.shiftEndTime || "18:00";
+  const policyEnd = day?.shiftEndTime || "21:00";
   const toMinutes = (value: number) => { const d = new Date(value + 330 * 60000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
   const parseTime = (value: string) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
   let min = Math.min(parseTime(policyStart), ...(all.length ? all.map(toMinutes) : []));

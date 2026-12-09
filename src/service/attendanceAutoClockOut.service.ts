@@ -109,7 +109,7 @@ export class AttendanceAutoClockOutService {
 
 /**
  * Runs in-process reconciliation every 15 seconds. The stored clockOutAt is
- * always the exact configured shift-end instant (default 18:00 IST), not the
+ * always the exact configured shift-end instant (default 21:00 IST), not the
  * polling time. This also repairs overdue open sessions after a server restart.
  */
 export const startAttendanceAutoClockOutScheduler = (): void => {

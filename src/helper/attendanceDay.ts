@@ -8,7 +8,7 @@ export const DEFAULT_ATTENDANCE_POLICY: IResolvedAttendancePolicy = {
   sundayOff: true,
   saturdayOffOccurrences: [1, 2, 3, 4, 5],
   shiftStartTime: "09:00",
-  shiftEndTime: "18:00",
+  shiftEndTime: "21:00",
   priority: 0,
 };
 

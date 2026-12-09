@@ -350,7 +350,7 @@ async function generateSwagger() {
       data: [{
         isClockedIn: true,
         elapsedMilliseconds: 16200000,
-        scheduledAutoClockOutAt: 1796128200000,
+        scheduledAutoClockOutAt: 1796139000000,
       }],
     },
   );
@@ -404,7 +404,7 @@ async function generateSwagger() {
             holidayName: null,
             saturdayOccurrence: null,
             shiftStartTime: "09:00",
-            shiftEndTime: "18:00",
+            shiftEndTime: "21:00",
             sessionCount: 1,
             workingMilliseconds: 28800000,
             breakMilliseconds: 0,
@@ -422,7 +422,7 @@ async function generateSwagger() {
             holidayName: "Saturday",
             saturdayOccurrence: 1,
             shiftStartTime: "09:00",
-            shiftEndTime: "18:00",
+            shiftEndTime: "21:00",
             sessionCount: 0,
             workingMilliseconds: 0,
             breakMilliseconds: 0,
@@ -451,8 +451,8 @@ async function generateSwagger() {
         dayOfWeek: "TUESDAY",
         saturdayOccurrence: null,
         shiftStartTime: "09:00",
-        shiftEndTime: "18:00",
-        scheduledAutoClockOutAt: 1796128200000,
+        shiftEndTime: "21:00",
+        scheduledAutoClockOutAt: 1796139000000,
         sessions: [{
           clockInAt: 1796115600000,
           clockOutAt: 1796144400000,
@@ -553,7 +553,7 @@ async function generateSwagger() {
         hasAttendance: true,
         isHoliday: false,
         shiftStartTime: "09:00",
-        shiftEndTime: "18:00",
+        shiftEndTime: "21:00",
         sessions: [{
           clockInAt: 1796115600000,
           clockOutAt: 1796144400000,

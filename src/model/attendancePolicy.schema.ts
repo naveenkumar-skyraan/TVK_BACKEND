@@ -58,7 +58,7 @@ const attendancePolicySchema = new Schema<IAttendancePolicy>(
     },
     shiftEndTime: {
       type: String,
-      default: "18:00",
+      default: "21:00",
       required: true,
       match: /^(?:[01]\d|2[0-3]):[0-5]\d$/,
       validate: {
