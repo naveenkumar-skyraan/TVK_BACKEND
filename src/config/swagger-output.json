@@ -5,11 +5,6 @@
     "version": "1.0.0",
     "description": ""
   },
-  "host": "localhost:5067",
-  "basePath": "/",
-  "schemes": [
-    "http"
-  ],
   "securityDefinitions": {
     "BearerAuth": {
       "type": "apiKey",
@@ -2053,17 +2048,26 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Search employee name, mobile, designation or employeeCode. Send the returned nextCursor unchanged to load the next 10 employees."
+            "description": "Search employee name, mobile, designation or employeeCode. Send nextCursor unchanged to load the next 10 employees."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Employee options include employeeCode for display beneath the employee name.",
+            "description": "Employee options include employeeCode for display beneath the employee name. Cursor pagination returns 10 employees per request.",
             "schema": {
               "type": "object",
               "example": {
@@ -2091,15 +2095,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2140,22 +2135,30 @@
                     "Rejected"
                   ],
                   "example": "All",
-                  "description": "Profile-page task dropdown filter. Defaults to All."
+                  "description": "Profile-page status dropdown. Defaults to All."
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null,
-                  "description": "Pass taskPagination.nextCursor unchanged to fetch the next page."
+                  "description": "Pass taskPagination.nextCursor unchanged to load the next page."
                 }
               }
-            },
-            "description": "Returns the employee profile, aggregate task summary and the profile-page task list filtered by the selected status. This screen has no calendar, search or date-range filters."
+            }
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Employee profile, geographical assignments and task summary.",
+            "description": "Employee profile, aggregate task summary, profile-page tasks filtered by status, and cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -2184,6 +2187,13 @@
                         "Completed": 1
                       }
                     },
+                    "tasks": [],
+                    "taskFilter": "All",
+                    "taskPagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    },
                     "profileDataAvailability": {
                       "emailAvailable": true,
                       "employeeCodeAvailable": true,
@@ -2193,22 +2203,14 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns the selected employee profile, aggregate task summary and the profile-page task list in one response. The profile page supports the status dropdown: All, Today, Completed, Upcoming and Rejected. Cursor pagination is available. No search or date-range filters are used on this screen."
       }
     },
     "/task/admin/users/tasks": {
@@ -2216,7 +2218,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List one selected employee’s tasks for a calendar date",
+        "summary": "List one selected employee\u2019s tasks for a calendar date with cursor pagination",
         "parameters": [
           {
             "name": "body",
@@ -2228,7 +2230,6 @@
                 "employeeId",
                 "dateKey"
               ],
-              "additionalProperties": false,
               "properties": {
                 "employeeId": {
                   "type": "string",
@@ -2242,22 +2243,32 @@
                 "limit": {
                   "type": "integer",
                   "example": 10,
-                  "description": "Number of tasks per page; defaults to 10; maximum 100."
+                  "description": "Number of tasks per page; defaults to 10."
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null,
-                  "description": "Pass pagination.nextCursor unchanged to fetch the next page."
+                  "description": "Pass pagination.nextCursor unchanged to load the next page."
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "description": "Accepts employeeId, dateKey, limit and cursor only. Any other request field, including status, search, fromDate or toDate, is rejected. Returns tasks assigned to this employee that cover the selected calendar date, using cursor pagination."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Tasks assigned to the selected employee that cover the selected calendar date, using cursor pagination. No status, search or date-range filters.",
+            "description": "Selected employee task assignments for the selected calendar date, with cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -2276,22 +2287,14 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns only the selected employee\u2019s task assignments covering the supplied calendar date. The request accepts employeeId, dateKey, limit and cursor only; any other field, including status, search or date-range fields, is rejected. Pass pagination.nextCursor unchanged to load the next page."
       }
     },
     "/task/admin/tasks": {
@@ -2360,6 +2363,18 @@
           }
         ],
         "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
             "description": "Task created with its primary and additional employee assignments.",
             "schema": {
@@ -2390,14 +2405,14 @@
                         "_id": "64f000000000000000000020",
                         "employeeId": "64f000000000000000000001",
                         "assignmentType": "Primary",
-                        "status": "Upcoming",
+                        "status": "upcoming",
                         "isActive": true
                       },
                       {
                         "_id": "64f000000000000000000021",
                         "employeeId": "64f000000000000000000002",
                         "assignmentType": "Additional",
-                        "status": "Upcoming",
+                        "status": "upcoming",
                         "isActive": true
                       }
                     ]
@@ -2405,18 +2420,6 @@
                 ]
               }
             }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2429,31 +2432,44 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List tasks for the selected calendar date with cursor pagination",
+        "summary": "List tasks for a required selected calendar date with cursor pagination",
         "parameters": [
           {
             "name": "dateKey",
             "in": "query",
             "required": true,
             "type": "string",
-            "description": "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied."
+            "description": "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied.",
+            "example": "2026-12-05"
           },
           {
             "name": "cursor",
             "in": "query",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "description": "Opaque next-page cursor returned by the previous response."
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
-            "type": "integer"
+            "type": "integer",
+            "default": 20,
+            "description": "Number of tasks per page. Defaults to 20; maximum 100."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Admin task list for the selected calendar date, with active employee counts, admin-approved completion counts and cursor pagination.",
+            "description": "Tasks for the selected IST calendar date. Each task includes employeeCount, completedCount and progressStatus. Only admin-approved completions count.",
             "schema": {
               "type": "object",
               "example": {
@@ -2472,22 +2488,14 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Returns all tasks covering the supplied calendar date with Completed/Incomplete progress. dateKey is required; the backend does not default to today. This screen has no status or search filters."
       }
     },
     "/task/admin/tasks/{taskId}": {
@@ -2495,7 +2503,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get task details with primary/additional employee IDs and names",
+        "summary": "Get complete task details, current employee selection, assignment history, documents and status counts for the admin detail/edit page",
         "parameters": [
           {
             "name": "taskId",
@@ -2506,8 +2514,17 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Complete task data for the admin detail/edit page, including primaryEmployee and additionalEmployees with one employeeId/name pair per person, all assignment statuses, historical transfers, documents and status counts.",
+            "description": "Returns task details. assignmentConfig contains primaryEmployee: { employeeId, name } and additionalEmployees: [{ employeeId, name }], with no duplicate ID-only fields. Use assignments for assignment status and transfer history.",
             "schema": {
               "type": "object",
               "example": {
@@ -2553,7 +2570,7 @@
                         "_id": "64f000000000000000000020",
                         "employeeId": "64f000000000000000000001",
                         "assignmentType": "Primary",
-                        "status": "In Progress",
+                        "status": "in progress",
                         "isActive": true,
                         "employee": {
                           "_id": "64f000000000000000000001",
@@ -2566,7 +2583,7 @@
                         "_id": "64f000000000000000000021",
                         "employeeId": "64f000000000000000000002",
                         "assignmentType": "Additional",
-                        "status": "Completed",
+                        "status": "completed",
                         "isActive": true,
                         "employee": {
                           "_id": "64f000000000000000000002",
@@ -2589,15 +2606,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2610,11 +2618,18 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Update task details and, when supplied, replace the primary/additional employee roster",
+        "summary": "Update task details and optionally replace the required Primary plus optional Additional employee roster",
         "consumes": [
           "multipart/form-data"
         ],
         "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          },
           {
             "name": "title",
             "in": "formData",
@@ -2648,7 +2663,7 @@
             "in": "formData",
             "type": "string",
             "required": false,
-            "description": "When supplied, this employee becomes the required Primary assignee. Omit this field to keep the existing employee roster.",
+            "description": "Required when changing the assignment roster. Do not send additionalEmployeeIds without this field. Omit both employee fields to keep the current roster.",
             "example": "64f000000000000000000001"
           },
           {
@@ -2656,31 +2671,36 @@
             "in": "formData",
             "type": "string",
             "required": false,
-            "description": "Optional JSON array of Additional employee IDs. Send [] to keep only the Primary employee. Do not send this field without primaryEmployeeId.",
-            "example": "[\"64f000000000000000000002\"]"
+            "description": "Optional JSON array of Additional employee IDs. Send [] for a Primary-only assignment. This field cannot be sent without primaryEmployeeId.",
+            "example": "[\"64f000000000000000000002\",\"64f000000000000000000003\"]"
           },
           {
             "name": "documents",
             "in": "formData",
             "type": "array",
             "required": false,
-            "description": "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained.",
             "items": {
               "type": "file"
             },
-            "collectionFormat": "multi"
-          },
-          {
-            "name": "taskId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "example": "64f000000000000000000010"
+            "collectionFormat": "multi",
+            "description": "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained."
           }
         ],
         "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Updates task fields and, when primaryEmployeeId is supplied, replaces the complete employee roster. Retained and new employees return to the assigned state (Upcoming or In Progress); removed employees are retained as Reassigned history and receive neutral in-app transfer notifications. Previous submissions remain in submission history, while the retained assignment's latest submission pointer is cleared for the new assignment cycle.",
+            "description": "Updated task fields and, when primaryEmployeeId is supplied, the full primary/additional assignment roster. Removed employees remain in history with transfer restrictions.",
             "schema": {
               "type": "object",
               "example": {
@@ -2704,25 +2724,14 @@
                 ]
               }
             }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Updates task fields and, when primaryEmployeeId is supplied, replaces the complete employee roster. Retained and new employees return to the assigned state (Upcoming or In Progress); removed employees are retained as Reassigned history and receive neutral in-app transfer notifications. Previous submissions remain in submission history, while the retained assignment latest submission pointer is cleared for the new assignment cycle."
       }
     },
     "/task/admin/assignments/{assignmentId}/submissions": {
@@ -2730,7 +2739,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get submission versions for an assignment using cursor pagination",
+        "summary": "Get all submission versions for an assignment",
         "parameters": [
           {
             "name": "assignmentId",
@@ -2745,12 +2754,21 @@
             "required": false,
             "type": "string",
             "example": "",
-            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Cursor-paginated submission versions for the selected assignment, oldest first.",
+            "description": "Cursor-paginated submission history. Send nextCursor unchanged to load the next batch.",
             "schema": {
               "type": "object",
               "example": {
@@ -2758,18 +2776,7 @@
                 "message": "Submission history fetched successfully",
                 "data": [
                   {
-                    "submissions": [
-                      {
-                        "_id": "64f000000000000000000030",
-                        "assignmentId": "64f000000000000000000020",
-                        "version": 1,
-                        "completionDescription": "Work completed.",
-                        "documents": [],
-                        "status": "Approved",
-                        "reviewedBy": "64f000000000000000000002",
-                        "reviewedAt": "2026-12-04T09:00:00.000Z"
-                      }
-                    ],
+                    "submissions": [],
                     "pagination": {
                       "limit": 10,
                       "nextCursor": null,
@@ -2779,15 +2786,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2817,10 +2815,6 @@
             "required": true,
             "schema": {
               "type": "object",
-              "required": [
-                "submissionId",
-                "action"
-              ],
               "example": {
                 "submissionId": "COPY_LATEST_SUBMISSION_ID_FROM_SUBMISSION_RESPONSE",
                 "action": "rejected",
@@ -2846,13 +2840,26 @@
                   "type": "string",
                   "example": "The submitted proof is unclear."
                 }
-              }
+              },
+              "required": [
+                "submissionId",
+                "action"
+              ]
             }
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "The latest submission can be approved or rejected. Rejection requires rejectionReason. Task reassignment is handled by PUT /task/admin/tasks/{taskId}.",
+            "description": "Success",
             "schema": {
               "type": "object",
               "example": {
@@ -2862,26 +2869,17 @@
                   {
                     "assignment": {
                       "_id": "64f000000000000000000020",
-                      "status": "Completed",
+                      "status": "completed",
                       "isActive": true
                     },
                     "submission": {
                       "_id": "64f000000000000000000030",
-                      "status": "Approved"
+                      "status": "approved"
                     }
                   }
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2896,7 +2894,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List the authenticated user’s tasks for one selected calendar date",
+        "summary": "List the authenticated user\u2019s tasks for one selected calendar date",
         "parameters": [
           {
             "name": "dateKey",
@@ -2924,8 +2922,17 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Tasks assigned to the authenticated employee that cover the selected calendar date, using cursor pagination. Only dateKey, limit and cursor are supported; status, search, fromDate and toDate are not accepted.",
+            "description": "Tasks assigned to the authenticated employee that cover the selected date, using cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -2947,15 +2954,6 @@
           },
           "400": {
             "description": "dateKey is missing/invalid or an unsupported query parameter was supplied."
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -2982,6 +2980,15 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
             "description": "Task assignment details. Reassigned records return a history summary without original task description or documents.",
             "schema": {
@@ -2993,7 +3000,7 @@
                   {
                     "assignment": {
                       "_id": "64f000000000000000000020",
-                      "status": "In Progress",
+                      "status": "in progress",
                       "isActive": true
                     },
                     "task": {
@@ -3010,15 +3017,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3065,6 +3063,18 @@
           }
         ],
         "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
             "description": "Task submitted successfully.",
             "schema": {
@@ -3133,18 +3143,6 @@
                 "name": "main"
               }
             }
-          },
-          "400": {
-            "description": "Bad Request"
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3157,7 +3155,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "Get submission history for the authenticated user task using cursor pagination",
+        "summary": "Get submission history for the authenticated user task",
         "parameters": [
           {
             "name": "assignmentId",
@@ -3172,12 +3170,21 @@
             "required": false,
             "type": "string",
             "example": "",
-            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Cursor-paginated submission history for the authenticated user's own assignment.",
+            "description": "Cursor-paginated submission history. Send nextCursor unchanged to load the next batch.",
             "schema": {
               "type": "object",
               "example": {
@@ -3195,15 +3202,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3218,27 +3216,36 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List task notifications for the authenticated employee with cursor pagination",
+        "summary": "List task notifications for the authenticated employee",
         "parameters": [
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "example": "",
-            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request."
-          },
           {
             "name": "unreadOnly",
             "in": "query",
             "required": false,
             "type": "boolean",
             "example": false
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "",
+            "description": "Opaque cursor returned in pagination.nextCursor. Omit on the first request."
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
-            "description": "Paginated task notifications and unread count.",
+            "description": "Cursor-paginated task notifications and unread count.",
             "schema": {
               "type": "object",
               "example": {
@@ -3268,15 +3275,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3302,6 +3300,15 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
             "description": "Notification marked as read.",
             "schema": {
@@ -3318,15 +3325,6 @@
                 ]
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -3359,9 +3357,6 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Returns the authorized task document bytes inline by default; set download=true to request attachment download."
-          },
           "403": {
             "description": "Forbidden"
           },
@@ -3370,6 +3365,9 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Returns the authorized task document bytes inline by default; set download=true to request attachment download."
           }
         },
         "security": [
@@ -3381,1032 +3379,6 @@
           "application/pdf",
           "image/jpeg",
           "image/png"
-        ]
-      }
-    },
-    "/attendance/user/status": {
-      "post": {
-        "tags": [
-          "Attendance User"
-        ],
-        "summary": "Get the authenticated employee attendance status",
-        "responses": {
-          "200": {
-            "description": "Attendance status. elapsedMilliseconds is the cumulative working duration for the attendance date: completed sessions plus the current open session when clocked in. The value is in milliseconds.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Current attendance status fetched successfully",
-                "data": [
-                  {
-                    "isClockedIn": true,
-                    "elapsedMilliseconds": 16200000,
-                    "scheduledAutoClockOutAt": 1796139000000
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/timings": {
-      "post": {
-        "tags": [
-          "Attendance User"
-        ],
-        "summary": "Record employee clock-in or clock-out with GPS coordinates",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "action": {
-                  "type": "string",
-                  "example": "CLOCK_IN",
-                  "description": "CLOCK_IN or CLOCK_OUT.",
-                  "enum": [
-                    "CLOCK_IN",
-                    "CLOCK_OUT"
-                  ]
-                },
-                "latitude": {
-                  "type": "number",
-                  "example": 10.7905,
-                  "description": "Latitude captured by the device at the clock-in or clock-out action (-90 to 90).",
-                  "minimum": -90,
-                  "maximum": 90
-                },
-                "longitude": {
-                  "type": "number",
-                  "example": 78.7047,
-                  "description": "Longitude captured by the device at the clock-in or clock-out action (-180 to 180).",
-                  "minimum": -180,
-                  "maximum": 180
-                }
-              },
-              "required": [
-                "action",
-                "latitude",
-                "longitude"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Attendance timing recorded.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Clock-in recorded successfully",
-                "data": [
-                  {
-                    "timestamp": 1796115600000,
-                    "isClockedIn": true,
-                    "autoClockedOut": false
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/month-summary": {
-      "post": {
-        "tags": [
-          "Attendance User"
-        ],
-        "summary": "Get the authenticated employee monthly attendance calendar and summary",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "year": {
-                  "type": "number",
-                  "example": 2026
-                },
-                "month": {
-                  "type": "number",
-                  "example": 12
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Monthly attendance summary.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Monthly attendance fetched successfully",
-                "data": [
-                  {
-                    "year": 2026,
-                    "month": 12,
-                    "timezone": "Asia/Kolkata",
-                    "totalDays": 31,
-                    "presentDays": 1,
-                    "absentDays": 3,
-                    "holidayDays": 8,
-                    "holidayAttendanceDays": 0,
-                    "currentDays": 0,
-                    "upcomingDays": 19,
-                    "totalWorkingMilliseconds": 28800000,
-                    "totalBreakMilliseconds": 0,
-                    "totalWorkingDuration": "8h 00m",
-                    "totalBreakDuration": "0h 00m",
-                    "days": [
-                      {
-                        "dateKey": "2026-12-01",
-                        "dayOfWeek": "TUESDAY",
-                        "isCurrentDate": false,
-                        "attendanceStatus": "present",
-                        "dayType": "WORKING_DAY",
-                        "hasAttendance": true,
-                        "isClockedIn": false,
-                        "isHoliday": false,
-                        "holidayType": null,
-                        "holidayName": null,
-                        "saturdayOccurrence": null,
-                        "shiftStartTime": "09:00",
-                        "shiftEndTime": "21:00",
-                        "sessionCount": 1,
-                        "workingMilliseconds": 28800000,
-                        "breakMilliseconds": 0
-                      },
-                      {
-                        "dateKey": "2026-12-05",
-                        "dayOfWeek": "SATURDAY",
-                        "isCurrentDate": false,
-                        "attendanceStatus": "holiday",
-                        "dayType": "HOLIDAY",
-                        "hasAttendance": false,
-                        "isClockedIn": false,
-                        "isHoliday": true,
-                        "holidayType": "WEEKLY_OFF",
-                        "holidayName": "Saturday",
-                        "saturdayOccurrence": 1,
-                        "shiftStartTime": "09:00",
-                        "shiftEndTime": "21:00",
-                        "sessionCount": 0,
-                        "workingMilliseconds": 0,
-                        "breakMilliseconds": 0
-                      }
-                    ]
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/day-details": {
-      "post": {
-        "tags": [
-          "Attendance User"
-        ],
-        "summary": "Get the authenticated employee attendance details for a date",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-05"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Daily attendance details.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Attendance day details fetched successfully",
-                "data": [
-                  {
-                    "dateKey": "2026-12-01",
-                    "timezone": "Asia/Kolkata",
-                    "currentStatus": "clocked_out",
-                    "attendanceStatus": "present",
-                    "dayType": "WORKING_DAY",
-                    "hasAttendance": true,
-                    "isHoliday": false,
-                    "holidayType": null,
-                    "holidayName": null,
-                    "dayOfWeek": "TUESDAY",
-                    "saturdayOccurrence": null,
-                    "shiftStartTime": "09:00",
-                    "shiftEndTime": "21:00",
-                    "scheduledAutoClockOutAt": 1796139000000,
-                    "sessions": [
-                      {
-                        "clockInAt": 1796115600000,
-                        "clockOutAt": 1796144400000,
-                        "isActive": false,
-                        "autoClockedOut": false,
-                        "durationMilliseconds": 28800000,
-                        "duration": "8h 00m"
-                      }
-                    ],
-                    "sessionCount": 1,
-                    "workingMilliseconds": 28800000,
-                    "breakMilliseconds": 0,
-                    "workingDuration": "8h 00m",
-                    "breakDuration": "0h 00m"
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/tracking/session/start": {
-      "post": {
-        "tags": [
-          "Tracking Ingestion"
-        ],
-        "summary": "Start or resume the authenticated employee tracking session for the active attendance session",
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/tracking/session/stop": {
-      "post": {
-        "tags": [
-          "Tracking Ingestion"
-        ],
-        "summary": "Stop the authenticated employee tracking session",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "trackingSessionId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/tracking/points/batch": {
-      "post": {
-        "tags": [
-          "Tracking Ingestion"
-        ],
-        "summary": "Upload a batch of raw GPS location points for historical route storage",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "trackingSessionId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "points": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "pointId": {
-                        "type": "string",
-                        "example": "point-001"
-                      },
-                      "sequence": {
-                        "type": "number",
-                        "example": 1
-                      },
-                      "capturedAt": {
-                        "type": "number",
-                        "example": 1796634030000
-                      },
-                      "latitude": {
-                        "type": "number",
-                        "example": 10.7905
-                      },
-                      "longitude": {
-                        "type": "number",
-                        "example": 78.7047
-                      },
-                      "accuracyMeters": {
-                        "type": "number",
-                        "example": 8.5
-                      },
-                      "speedMps": {
-                        "type": "number",
-                        "example": 2.4
-                      },
-                      "headingDegrees": {
-                        "type": "number",
-                        "example": 120
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/user/tracking/events/batch": {
-      "post": {
-        "tags": [
-          "Tracking Ingestion"
-        ],
-        "summary": "Upload visit, spot, trip and heartbeat tracking events",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "trackingSessionId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "events": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "eventId": {
-                        "type": "string",
-                        "example": "event-001"
-                      },
-                      "eventType": {
-                        "type": "string",
-                        "example": "trip"
-                      },
-                      "action": {
-                        "type": "string",
-                        "example": "start"
-                      },
-                      "occurredAt": {
-                        "type": "number",
-                        "example": 1796634030000
-                      },
-                      "tripId": {
-                        "type": "string",
-                        "example": "trip-001"
-                      },
-                      "latitude": {
-                        "type": "number",
-                        "example": 10.7905
-                      },
-                      "longitude": {
-                        "type": "number",
-                        "example": 78.7047
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/list": {
-      "post": {
-        "tags": [
-          "Attendance Admin"
-        ],
-        "summary": "List employee attendance for an admin-selected date using cursor pagination",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-05"
-                },
-                "status": {
-                  "type": "string",
-                  "example": "all",
-                  "description": "Values: all, present, absent.",
-                  "enum": [
-                    "all",
-                    "present",
-                    "absent"
-                  ]
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 20
-                },
-                "cursor": {},
-                "search": {
-                  "type": "string",
-                  "example": ""
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Employee attendance list.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Admin attendance list fetched successfully",
-                "data": [
-                  {
-                    "dateKey": "2026-12-04",
-                    "status": "all",
-                    "employees": [
-                      {
-                        "employeeId": "64f000000000000000000001",
-                        "name": "Employee A",
-                        "image": "employee-image.jpg",
-                        "employeeCode": "TVK001",
-                        "attendanceStatus": "absent",
-                        "dayType": "WORKING_DAY",
-                        "hasAttendance": false,
-                        "isClockedIn": false,
-                        "sessionCount": 0,
-                        "clockInAt": null,
-                        "clockOutAt": null,
-                        "workingMilliseconds": 0,
-                        "workingDuration": "0h 00m"
-                      }
-                    ],
-                    "pagination": {
-                      "limit": 20,
-                      "hasNextPage": false,
-                      "nextCursor": null
-                    }
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/month-summary": {
-      "post": {
-        "tags": [
-          "Attendance Admin"
-        ],
-        "summary": "Get the selected employee monthly attendance calendar and summary",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "employeeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "year": {
-                  "type": "number",
-                  "example": 2026
-                },
-                "month": {
-                  "type": "number",
-                  "example": 12
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Employee monthly attendance summary.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Employee monthly attendance fetched successfully",
-                "data": [
-                  {
-                    "employee": {
-                      "employeeId": "64f000000000000000000001",
-                      "name": "Employee A",
-                      "image": "employee-image.jpg",
-                      "employeeCode": "TVK001"
-                    },
-                    "year": 2026,
-                    "month": 12,
-                    "timezone": "Asia/Kolkata",
-                    "totalDays": 31,
-                    "presentDays": 1,
-                    "absentDays": 3,
-                    "holidayDays": 8,
-                    "holidayAttendanceDays": 0,
-                    "currentDays": 0,
-                    "upcomingDays": 19,
-                    "totalWorkingMilliseconds": 28800000,
-                    "totalBreakMilliseconds": 0,
-                    "totalWorkingDuration": "8h 00m",
-                    "totalBreakDuration": "0h 00m",
-                    "days": [
-                      {
-                        "dateKey": "2026-12-01",
-                        "dayOfWeek": "TUESDAY",
-                        "attendanceStatus": "present",
-                        "dayType": "WORKING_DAY",
-                        "hasAttendance": true,
-                        "sessionCount": 1,
-                        "workingMilliseconds": 28800000,
-                        "breakMilliseconds": 0
-                      }
-                    ]
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/day-details": {
-      "post": {
-        "tags": [
-          "Attendance Admin"
-        ],
-        "summary": "Get the selected employee attendance details for a date",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "employeeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-05"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Employee daily attendance details.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Employee attendance details fetched successfully",
-                "data": [
-                  {
-                    "employee": {
-                      "employeeId": "64f000000000000000000001",
-                      "name": "Employee A",
-                      "image": "employee-image.jpg",
-                      "employeeCode": "TVK001"
-                    },
-                    "dateKey": "2026-12-01",
-                    "timezone": "Asia/Kolkata",
-                    "currentStatus": "clocked_out",
-                    "attendanceStatus": "present",
-                    "dayType": "WORKING_DAY",
-                    "hasAttendance": true,
-                    "isHoliday": false,
-                    "shiftStartTime": "09:00",
-                    "shiftEndTime": "21:00",
-                    "sessions": [
-                      {
-                        "clockInAt": 1796115600000,
-                        "clockOutAt": 1796144400000,
-                        "isActive": false,
-                        "autoClockedOut": false,
-                        "durationMilliseconds": 28800000,
-                        "duration": "8h 00m"
-                      }
-                    ],
-                    "sessionCount": 1,
-                    "workingMilliseconds": 28800000,
-                    "breakMilliseconds": 0,
-                    "workingDuration": "8h 00m",
-                    "breakDuration": "0h 00m"
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/reports/preview": {
-      "post": {
-        "tags": [
-          "Attendance Admin"
-        ],
-        "summary": "Generate an attendance PDF and return one signed file URL",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "employeeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "reportType": {
-                  "type": "string",
-                  "example": "daily",
-                  "description": "Values: daily, monthly, yearly, custom."
-                },
-                "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-07"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "PDF report links.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Attendance report generated successfully",
-                "data": [
-                  {
-                    "reportId": "b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3",
-                    "fileUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/file?expires=1796500000&token=SIGNED_TOKEN",
-                    "expiresAt": 1796500000,
-                    "expiresInSeconds": 1800,
-                    "mimeType": "application/pdf"
-                  }
-                ]
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/reports/{reportId}/file": {
-      "get": {
-        "tags": [
-          "Attendance Admin"
-        ],
-        "summary": "Preview or download the generated attendance PDF",
-        "produces": [
-          "application/pdf"
-        ],
-        "parameters": [
-          {
-            "name": "reportId",
-            "in": "path",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "expires",
-            "in": "query",
-            "required": true,
-            "type": "integer"
-          },
-          {
-            "name": "token",
-            "in": "query",
-            "required": true,
-            "type": "string"
-          },
-          {
-            "name": "download",
-            "in": "query",
-            "required": false,
-            "type": "boolean",
-            "example": false,
-            "description": "Set true to download; omit or set false to preview inline."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Attendance PDF file.",
-            "schema": {
-              "type": "file"
-            }
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": []
-      }
-    },
-    "/attendance/admin/tracking/day-history": {
-      "post": {
-        "tags": [
-          "Tracking Admin"
-        ],
-        "summary": "Get one employee day tracking sessions, trips, visits, spots and tracking health",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "employeeId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-07"
-                }
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/tracking/route-points": {
-      "post": {
-        "tags": [
-          "Tracking Admin"
-        ],
-        "summary": "Get cursor-paginated GPS route points for a tracking session or one trip",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
-            "schema": {
-              "type": "object",
-              "properties": {
-                "trackingSessionId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "tripId": {
-                  "type": "string",
-                  "example": "trip-001"
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 500
-                },
-                "cursor": {}
-              }
-            }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
         ]
       }
     },
@@ -4449,6 +3421,15 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
           "200": {
             "description": "Created note object.",
             "schema": {
@@ -4500,15 +3481,6 @@
                 "name": "main"
               }
             }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -4523,7 +3495,7 @@
         "tags": [
           "Notes"
         ],
-        "summary": "List the authenticated employee personal notes using cursor pagination",
+        "summary": "List the authenticated employee personal notes",
         "parameters": [
           {
             "name": "body",
@@ -4554,86 +3526,32 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Filter by dateKey/date, or by year and month. Pass the returned nextCursor as cursor to load the next 10 notes."
+            "description": "Filter by date or month. Cursor pagination returns 10 notes per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated notes owned by the authenticated employee.",
+            "description": "Cursor-paginated notes owned by the authenticated employee.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Notes fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "notes": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000001"
-                                },
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-01"
-                                },
-                                "title": {
-                                  "type": "string",
-                                  "example": "Electricity Problem"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "example": "Road damaged near school."
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "nextCursor": {},
-                              "hasNextPage": {
-                                "type": "boolean",
-                                "example": false
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "Notes fetched successfully",
+                "data": [
+                  {
+                    "notes": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           },
@@ -5071,10 +3989,12 @@
                       {
                         "assignmentId": "64f000000000000000000020",
                         "assignmentType": "Primary",
-                        "status": "In Progress",
+                        "status": "in progress",
                         "isActive": true,
                         "isHistory": false,
                         "canSubmit": true,
+                        "assignedAt": "2026-11-30T10:00:00.000Z",
+                        "taskId": "64f000000000000000000010",
                         "title": "Field Visit",
                         "description": "Visit the assigned area and submit the field report.",
                         "startDateKey": "2026-12-01",
@@ -5087,7 +4007,9 @@
                         "_id": "64f000000000000000000040",
                         "dateKey": "2026-12-01",
                         "title": "Meeting Notes",
-                        "description": "Discussed the field visit."
+                        "description": "Discussed the field visit.",
+                        "created_at": "2026-12-01T09:00:00.000Z",
+                        "updated_at": "2026-12-01T09:00:00.000Z"
                       }
                     ]
                   }
@@ -5135,17 +4057,17 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Search active members by Voter ID. Use nextCursor to load the next 10 matches."
+            "description": "Search active members by Voter ID; cursor pagination returns 10 matches per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated matching members within the authenticated user's assigned Panchayaths.",
+            "description": "Cursor-paginated matching members with limited profile and geography details.",
             "schema": {
               "type": "object",
               "example": {
@@ -5215,17 +4137,17 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Returns assigned Panchayat, Village or Ward options. Each level uses its own cursor; reset cursor to null when the parent selection or search changes."
+            "description": "Assigned Panchayat, Village and Ward options use cursor pagination independently. Reset cursor when parent selection or search changes."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated Panchayat, Village or Ward dropdown options. Reset cursor when the parent selection or search changes.",
+            "description": "Cursor-paginated assigned Panchayat, Village or Ward dropdown options.",
             "schema": {
               "type": "object",
               "example": {
@@ -5233,6 +4155,7 @@
                 "message": "Village options fetched successfully",
                 "data": [
                   {
+                    "level": "Village",
                     "options": [],
                     "pagination": {
                       "limit": 10,
@@ -5374,6 +4297,21 @@
           }
         ],
         "responses": {
+          "400": {
+            "description": "Invalid issue fields, target references or attachment restrictions."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          },
           "200": {
             "description": "People Issue created successfully.",
             "schema": {
@@ -5479,21 +4417,6 @@
                 "name": "main"
               }
             }
-          },
-          "400": {
-            "description": "Invalid issue fields, target references or attachment restrictions."
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "An active user account is required."
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "People Issues service is temporarily unavailable."
           }
         },
         "security": [
@@ -5527,115 +4450,32 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "User-side People Issues feed. Pass nextCursor to load the next 10 issues."
+            "description": "User-side People Issues feed uses cursor pagination, 10 issues per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated issue cards belonging to the authenticated user.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issues fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "issues": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000020"
-                                },
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-02"
-                                },
-                                "problemType": {
-                                  "type": "string",
-                                  "example": "Road"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "example": "Road damaged near the school, causing problems..."
-                                },
-                                "problemFor": {
-                                  "type": "string",
-                                  "example": "Ward"
-                                },
-                                "targetName": {
-                                  "type": "string",
-                                  "example": "Ward 1"
-                                },
-                                "imageThumbnail": {
-                                  "type": "string",
-                                  "example": "https://your-domain.com/backend/people-issues/media/IMAGE_MEDIA_ID"
-                                },
-                                "mediaCounts": {
-                                  "type": "object",
-                                  "properties": {
-                                    "images": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "video": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "audio": {
-                                      "type": "number",
-                                      "example": 1
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "nextCursor": {},
-                              "hasNextPage": {
-                                "type": "boolean",
-                                "example": false
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "People Issues fetched successfully",
+                "data": [
+                  {
+                    "issues": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           },
@@ -5868,7 +4708,43 @@
         "tags": [
           "People Issues"
         ],
-        "summary": "List active People Issue problem types for the mobile create-form dropdown using cursor pagination",
+        "summary": "List available People Issue problem types for the create form dropdown",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "People Issue problem types fetched successfully",
+                "data": [
+                  {
+                    "options": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "An active user account is required."
+          },
+          "503": {
+            "description": "People Issues service is temporarily unavailable."
+          }
+        },
         "parameters": [
           {
             "name": "body",
@@ -5879,98 +4755,12 @@
               "properties": {
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Mobile dropdown list of active problem types only. Cursor pagination returns 10 options per request."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Problem type options for the People Issues dropdown.",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issue problem types fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "options": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000031"
-                                },
-                                "value": {
-                                  "type": "string",
-                                  "example": "Road"
-                                },
-                                "label": {
-                                  "type": "string",
-                                  "example": "Road"
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "nextCursor": {},
-                              "hasNextPage": {
-                                "type": "boolean",
-                                "example": false
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              },
-              "xml": {
-                "name": "main"
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
+            "description": "Mobile dropdown endpoint: active problem types only, 10 options per request using cursor pagination."
           }
         ]
       }
@@ -5991,9 +4781,6 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Streams the requested media file for the authenticated owner."
-          },
           "401": {
             "description": "Authentication required."
           },
@@ -6008,6 +4795,9 @@
           },
           "503": {
             "description": "People Issues service is temporarily unavailable."
+          },
+          "200": {
+            "description": "Streams the requested media file for the authenticated owner."
           }
         },
         "security": [
@@ -6055,102 +4845,32 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Admin employee directory. Cursor pagination returns 10 employees per request, including employees with zero People Issues."
+            "description": "Admin employee directory uses cursor pagination, 10 employees per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated employee list with issue counts and latest issue date. All active employees are returned, including employees with zero People Issues.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "Employees fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "employees": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000001"
-                                },
-                                "name": {
-                                  "type": "string",
-                                  "example": "Arun Kumar"
-                                },
-                                "employeeCode": {
-                                  "type": "string",
-                                  "example": "TVK001"
-                                },
-                                "mobile": {
-                                  "type": "string",
-                                  "example": "9876543210"
-                                },
-                                "designation": {
-                                  "type": "string",
-                                  "example": "Union Secretary"
-                                },
-                                "image": {
-                                  "type": "string",
-                                  "example": "profile.jpg"
-                                },
-                                "issueCount": {
-                                  "type": "number",
-                                  "example": 4
-                                },
-                                "latestIssueDate": {
-                                  "type": "string",
-                                  "example": "2026-12-02"
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "nextCursor": {},
-                              "hasNextPage": {
-                                "type": "boolean",
-                                "example": false
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "Employees fetched successfully",
+                "data": [
+                  {
+                    "employees": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
@@ -6205,136 +4925,32 @@
                 },
                 "cursor": {
                   "type": "string",
-                  "nullable": true,
+                  "x-nullable": true,
                   "example": null
                 }
               }
             },
-            "description": "Admin issue list for the selected employee. Cursor pagination returns 10 issues per request."
+            "description": "Admin issues list for selected employee uses cursor pagination, 10 issues per request."
           }
         ],
         "responses": {
           "200": {
-            "description": "Cursor-paginated People Issues for the supplied employeeId only, with admin media URLs.",
+            "description": "Cursor-paginated list. Send pagination.nextCursor unchanged as cursor to load the next batch.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issues fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "issues": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000020"
-                                },
-                                "dateKey": {
-                                  "type": "string",
-                                  "example": "2026-12-02"
-                                },
-                                "problemType": {
-                                  "type": "string",
-                                  "example": "Road"
-                                },
-                                "description": {
-                                  "type": "string",
-                                  "example": "Road damaged near the school..."
-                                },
-                                "problemFor": {
-                                  "type": "string",
-                                  "example": "Ward"
-                                },
-                                "targetName": {
-                                  "type": "string",
-                                  "example": "Ward 1"
-                                },
-                                "imageThumbnail": {
-                                  "type": "string",
-                                  "example": "https://your-domain.com/backend/people-issues/admin/media/IMAGE_MEDIA_ID"
-                                },
-                                "mediaCounts": {
-                                  "type": "object",
-                                  "properties": {
-                                    "images": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "video": {
-                                      "type": "number",
-                                      "example": 1
-                                    },
-                                    "audio": {
-                                      "type": "number",
-                                      "example": 1
-                                    }
-                                  }
-                                },
-                                "submittedBy": {
-                                  "type": "object",
-                                  "properties": {
-                                    "_id": {
-                                      "type": "string",
-                                      "example": "64f000000000000000000001"
-                                    },
-                                    "name": {
-                                      "type": "string",
-                                      "example": "Arun Kumar"
-                                    },
-                                    "employeeCode": {
-                                      "type": "string",
-                                      "example": "TVK001"
-                                    },
-                                    "mobile": {
-                                      "type": "string",
-                                      "example": "9876543210"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "nextCursor": {},
-                              "hasNextPage": {
-                                "type": "boolean",
-                                "example": false
-                              }
-                            }
-                          }
-                        }
-                      }
+              "example": {
+                "status": 1,
+                "message": "People Issues fetched successfully",
+                "data": [
+                  {
+                    "issues": [],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
@@ -6535,6 +5151,11 @@
           "People Issues Admin"
         ],
         "summary": "Create a problem type for the People Issues dropdown",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "body",
@@ -6564,60 +5185,21 @@
             "description": "Problem type created successfully.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issue problem type created successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "_id": {
-                            "type": "string",
-                            "example": "64f000000000000000000030"
-                          },
-                          "name": {
-                            "type": "string",
-                            "example": "Drainage"
-                          },
-                          "isActive": {
-                            "type": "boolean",
-                            "example": true
-                          },
-                          "sortOrder": {
-                            "type": "number",
-                            "example": 80
-                          }
-                        }
-                      }
-                    }
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type created successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage",
+                    "isActive": true,
+                    "sortOrder": 80
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
+        }
       }
     },
     "/people-issues/admin/problem-types/list": {
@@ -6626,6 +5208,11 @@
           "People Issues Admin"
         ],
         "summary": "List and search People Issue problem types, including inactive types",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "body",
@@ -6652,97 +5239,39 @@
                 }
               }
             },
-            "description": "Admin dashboard management table. This endpoint intentionally uses numbered page pagination and is separate from the mobile cursor-based dropdown list."
+            "description": "Admin dashboard problem-type management table uses numbered page pagination. This is separate from the mobile cursor list."
           }
         ],
         "responses": {
           "200": {
-            "description": "Paginated problem type master list.",
+            "description": "Numbered-page problem type management list for the admin dashboard.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issue problem types fetched successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "problemTypes": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "_id": {
-                                  "type": "string",
-                                  "example": "64f000000000000000000030"
-                                },
-                                "name": {
-                                  "type": "string",
-                                  "example": "Drainage"
-                                },
-                                "isActive": {
-                                  "type": "boolean",
-                                  "example": true
-                                },
-                                "sortOrder": {
-                                  "type": "number",
-                                  "example": 80
-                                }
-                              }
-                            }
-                          },
-                          "pagination": {
-                            "type": "object",
-                            "properties": {
-                              "page": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "limit": {
-                                "type": "number",
-                                "example": 10
-                              },
-                              "total": {
-                                "type": "number",
-                                "example": 1
-                              },
-                              "totalPages": {
-                                "type": "number",
-                                "example": 1
-                              }
-                            }
-                          }
-                        }
+              "example": {
+                "status": 1,
+                "message": "People Issue problem types fetched successfully",
+                "data": [
+                  {
+                    "problemTypes": [
+                      {
+                        "_id": "64f000000000000000000030",
+                        "name": "Drainage",
+                        "isActive": true,
+                        "sortOrder": 80
                       }
+                    ],
+                    "pagination": {
+                      "page": 1,
+                      "limit": 10,
+                      "total": 1,
+                      "totalPages": 1
                     }
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
+        }
       }
     },
     "/people-issues/admin/problem-types/update": {
@@ -6751,6 +5280,11 @@
           "People Issues Admin"
         ],
         "summary": "Rename, reorder, activate or deactivate a People Issue problem type",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "body",
@@ -6784,60 +5318,21 @@
             "description": "Problem type updated successfully.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issue problem type updated successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "_id": {
-                            "type": "string",
-                            "example": "64f000000000000000000030"
-                          },
-                          "name": {
-                            "type": "string",
-                            "example": "Drainage and Sewage"
-                          },
-                          "isActive": {
-                            "type": "boolean",
-                            "example": true
-                          },
-                          "sortOrder": {
-                            "type": "number",
-                            "example": 80
-                          }
-                        }
-                      }
-                    }
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type updated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage and Sewage",
+                    "isActive": true,
+                    "sortOrder": 80
                   }
-                }
-              },
-              "xml": {
-                "name": "main"
+                ]
               }
             }
           }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
+        }
       }
     },
     "/people-issues/admin/problem-types/delete": {
@@ -6846,6 +5341,11 @@
           "People Issues Admin"
         ],
         "summary": "Deactivate a problem type so it is no longer offered for new People Issues",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
         "parameters": [
           {
             "name": "body",
@@ -6867,47 +5367,337 @@
             "description": "Problem type deactivated. Historical People Issues are not modified.",
             "schema": {
               "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "example": "object"
-                },
-                "example": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "number",
-                      "example": 1
-                    },
-                    "message": {
-                      "type": "string",
-                      "example": "People Issue problem type deactivated successfully"
-                    },
-                    "data": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "_id": {
-                            "type": "string",
-                            "example": "64f000000000000000000030"
-                          },
-                          "name": {
-                            "type": "string",
-                            "example": "Drainage"
-                          },
-                          "isActive": {
-                            "type": "boolean",
-                            "example": false
-                          }
-                        }
-                      }
-                    }
+              "example": {
+                "status": 1,
+                "message": "People Issue problem type deactivated successfully",
+                "data": [
+                  {
+                    "_id": "64f000000000000000000030",
+                    "name": "Drainage",
+                    "isActive": false
                   }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attendance/user/status": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Check the authenticated employee current clock-in or clock-out status",
+        "responses": {
+          "200": {
+            "description": "Attendance status. elapsedMilliseconds is the cumulative working duration for the attendance date: completed sessions plus the current open session when clocked in. The value is in milliseconds.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Current attendance status fetched successfully",
+                "data": [
+                  {
+                    "isClockedIn": true,
+                    "elapsedMilliseconds": 16200000,
+                    "scheduledAutoClockOutAt": 1796139000000
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/timings": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Record a clock-in or clock-out action",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "action",
+                "latitude",
+                "longitude"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "CLOCK_IN",
+                    "CLOCK_OUT"
+                  ],
+                  "example": "CLOCK_IN",
+                  "description": "CLOCK_IN or CLOCK_OUT."
+                },
+                "latitude": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90,
+                  "example": 10.7905,
+                  "description": "Latitude captured by the device at the clock-in or clock-out action (-90 to 90)."
+                },
+                "longitude": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "example": 78.7047,
+                  "description": "Longitude captured by the device at the clock-in or clock-out action (-180 to 180)."
                 }
-              },
-              "xml": {
-                "name": "main"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attendance timing recorded.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Clock-in recorded successfully",
+                "data": [
+                  {
+                    "timestamp": 1796115600000,
+                    "isClockedIn": true,
+                    "autoClockedOut": false
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/month-summary": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Get monthly attendance summary and calendar day statuses",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "year",
+                "month"
+              ],
+              "properties": {
+                "year": {
+                  "type": "integer",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12,
+                  "example": 12
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly attendance summary.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Monthly attendance fetched successfully",
+                "data": [
+                  {
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "totalDays": 31,
+                    "presentDays": 1,
+                    "absentDays": 3,
+                    "holidayDays": 8,
+                    "holidayAttendanceDays": 0,
+                    "currentDays": 0,
+                    "upcomingDays": 19,
+                    "totalWorkingMilliseconds": 28800000,
+                    "totalBreakMilliseconds": 0,
+                    "totalWorkingDuration": "8h 00m",
+                    "totalBreakDuration": "0h 00m",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "dayOfWeek": "TUESDAY",
+                        "isCurrentDate": false,
+                        "attendanceStatus": "present",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": true,
+                        "isClockedIn": false,
+                        "isHoliday": false,
+                        "holidayType": null,
+                        "holidayName": null,
+                        "saturdayOccurrence": null,
+                        "shiftStartTime": "09:00",
+                        "shiftEndTime": "21:00",
+                        "sessionCount": 1,
+                        "workingMilliseconds": 28800000,
+                        "breakMilliseconds": 0
+                      },
+                      {
+                        "dateKey": "2026-12-05",
+                        "dayOfWeek": "SATURDAY",
+                        "isCurrentDate": false,
+                        "attendanceStatus": "holiday",
+                        "dayType": "holiday",
+                        "hasAttendance": false,
+                        "isClockedIn": false,
+                        "isHoliday": true,
+                        "holidayType": "WEEKLY_OFF",
+                        "holidayName": "Saturday",
+                        "saturdayOccurrence": 1,
+                        "shiftStartTime": "09:00",
+                        "shiftEndTime": "21:00",
+                        "sessionCount": 0,
+                        "workingMilliseconds": 0,
+                        "breakMilliseconds": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/attendance/user/day-details": {
+      "post": {
+        "tags": [
+          "Attendance User"
+        ],
+        "summary": "Get all clock sessions and working/break durations for an attendance date. Open sessions are automatically closed at the effective shift end (default 21:00 IST).",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "date": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                }
+              }
+            },
+            "description": "Supply either dateKey or date in YYYY-MM-DD format."
+          }
+        ],
+        "responses": {
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Daily attendance details.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Attendance day details fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-01",
+                    "timezone": "Asia/Kolkata",
+                    "currentStatus": "clocked_out",
+                    "attendanceStatus": "present",
+                    "dayType": "WORKING_DAY",
+                    "hasAttendance": true,
+                    "isHoliday": false,
+                    "holidayType": null,
+                    "holidayName": null,
+                    "dayOfWeek": "TUESDAY",
+                    "saturdayOccurrence": null,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "21:00",
+                    "scheduledAutoClockOutAt": 1796139000000,
+                    "sessions": [
+                      {
+                        "clockInAt": 1796115600000,
+                        "clockOutAt": 1796144400000,
+                        "isActive": false,
+                        "autoClockedOut": false,
+                        "durationMilliseconds": 28800000,
+                        "duration": "8h 00m"
+                      }
+                    ],
+                    "sessionCount": 1,
+                    "workingMilliseconds": 28800000,
+                    "breakMilliseconds": 0,
+                    "workingDuration": "8h 00m",
+                    "breakDuration": "0h 00m"
+                  }
+                ]
               }
             }
           }
@@ -6917,6 +5707,852 @@
             "BearerAuth": []
           }
         ]
+      }
+    },
+    "/attendance/admin/list": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "List employee attendance with lowercase all, present or absent filter values; no-attendance holiday employees are omitted",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-05"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "present",
+                    "absent"
+                  ],
+                  "example": "all",
+                  "description": "Values: all, present, absent."
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 20
+                },
+                "cursor": {
+                  "type": "string"
+                },
+                "search": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee attendance list.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Admin attendance list fetched successfully",
+                "data": [
+                  {
+                    "dateKey": "2026-12-04",
+                    "status": "all",
+                    "employees": [
+                      {
+                        "employeeId": "64f000000000000000000001",
+                        "name": "Employee A",
+                        "image": "employee-image.jpg",
+                        "employeeCode": "TVK001",
+                        "attendanceStatus": "absent",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": false,
+                        "isClockedIn": false,
+                        "sessionCount": 0,
+                        "clockInAt": null,
+                        "clockOutAt": null,
+                        "workingMilliseconds": 0,
+                        "workingDuration": "0h 00m"
+                      }
+                    ],
+                    "pagination": {
+                      "limit": 20,
+                      "hasNextPage": false,
+                      "nextCursor": null
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attendance/admin/month-summary": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Get the selected employee monthly attendance calendar and summary",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string"
+                },
+                "year": {
+                  "type": "integer",
+                  "example": 2026
+                },
+                "month": {
+                  "type": "integer",
+                  "example": 12
+                }
+              },
+              "required": [
+                "employeeId",
+                "year",
+                "month"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee monthly attendance summary.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employee monthly attendance fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "employeeId": "64f000000000000000000001",
+                      "name": "Employee A",
+                      "image": "employee-image.jpg",
+                      "employeeCode": "TVK001"
+                    },
+                    "year": 2026,
+                    "month": 12,
+                    "timezone": "Asia/Kolkata",
+                    "totalDays": 31,
+                    "presentDays": 1,
+                    "absentDays": 3,
+                    "holidayDays": 8,
+                    "holidayAttendanceDays": 0,
+                    "currentDays": 0,
+                    "upcomingDays": 19,
+                    "totalWorkingMilliseconds": 28800000,
+                    "totalBreakMilliseconds": 0,
+                    "totalWorkingDuration": "8h 00m",
+                    "totalBreakDuration": "0h 00m",
+                    "days": [
+                      {
+                        "dateKey": "2026-12-01",
+                        "dayOfWeek": "TUESDAY",
+                        "isCurrentDate": false,
+                        "attendanceStatus": "present",
+                        "dayType": "WORKING_DAY",
+                        "hasAttendance": true,
+                        "isClockedIn": false,
+                        "isHoliday": false,
+                        "holidayType": null,
+                        "holidayName": null,
+                        "saturdayOccurrence": null,
+                        "shiftStartTime": "09:00",
+                        "shiftEndTime": "21:00",
+                        "sessionCount": 1,
+                        "workingMilliseconds": 28800000,
+                        "breakMilliseconds": 0
+                      },
+                      {
+                        "dateKey": "2026-12-05",
+                        "dayOfWeek": "SATURDAY",
+                        "isCurrentDate": false,
+                        "attendanceStatus": "holiday",
+                        "dayType": "holiday",
+                        "hasAttendance": false,
+                        "isClockedIn": false,
+                        "isHoliday": true,
+                        "holidayType": "WEEKLY_OFF",
+                        "holidayName": "Saturday",
+                        "saturdayOccurrence": 1,
+                        "shiftStartTime": "09:00",
+                        "shiftEndTime": "21:00",
+                        "sessionCount": 0,
+                        "workingMilliseconds": 0,
+                        "breakMilliseconds": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attendance/admin/day-details": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Get the selected employee attendance details for a date",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "employeeId": {
+                  "type": "string"
+                },
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-05"
+                }
+              },
+              "required": [
+                "employeeId",
+                "dateKey"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee daily attendance details.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Employee attendance details fetched successfully",
+                "data": [
+                  {
+                    "employee": {
+                      "employeeId": "64f000000000000000000001",
+                      "name": "Employee A",
+                      "image": "employee-image.jpg",
+                      "employeeCode": "TVK001"
+                    },
+                    "dateKey": "2026-12-01",
+                    "timezone": "Asia/Kolkata",
+                    "currentStatus": "clocked_out",
+                    "attendanceStatus": "present",
+                    "dayType": "WORKING_DAY",
+                    "hasAttendance": true,
+                    "isHoliday": false,
+                    "holidayType": null,
+                    "holidayName": null,
+                    "dayOfWeek": "TUESDAY",
+                    "saturdayOccurrence": null,
+                    "shiftStartTime": "09:00",
+                    "shiftEndTime": "21:00",
+                    "scheduledAutoClockOutAt": 1796139000000,
+                    "sessions": [
+                      {
+                        "clockInAt": 1796115600000,
+                        "clockOutAt": 1796144400000,
+                        "isActive": false,
+                        "autoClockedOut": false,
+                        "durationMilliseconds": 28800000,
+                        "duration": "8h 00m"
+                      }
+                    ],
+                    "sessionCount": 1,
+                    "workingMilliseconds": 28800000,
+                    "breakMilliseconds": 0,
+                    "workingDuration": "8h 00m",
+                    "breakDuration": "0h 00m"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/attendance/admin/reports/preview": {
+      "post": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Generate an attendance PDF and return one signed file URL",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "employeeId",
+                "reportType"
+              ],
+              "properties": {
+                "employeeId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                },
+                "reportType": {
+                  "type": "string",
+                  "enum": [
+                    "daily",
+                    "monthly",
+                    "yearly",
+                    "custom"
+                  ],
+                  "example": "daily"
+                },
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-07"
+                },
+                "month": {
+                  "type": "integer",
+                  "example": 12
+                },
+                "year": {
+                  "type": "integer",
+                  "example": 2026
+                },
+                "startDate": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "endDate": {
+                  "type": "string",
+                  "example": "2026-12-07"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF report link.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Attendance report generated successfully",
+                "data": [
+                  {
+                    "reportId": "b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3",
+                    "expiresAt": 1796500000,
+                    "expiresInSeconds": 1800,
+                    "mimeType": "application/pdf",
+                    "fileUrl": "https://api.example.com/attendance/admin/reports/b0b2e2d0-1e7a-4a4c-a6e0-0f72eaf0b9d3/file?expires=1796500000&token=SIGNED_TOKEN"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "daily: dateKey. monthly: month and year. yearly: year. custom: startDate and endDate. Current month/year reports stop at today (Asia/Kolkata); future dates are rejected."
+      }
+    },
+    "/attendance/admin/reports/{reportId}/file": {
+      "get": {
+        "tags": [
+          "Attendance Admin"
+        ],
+        "summary": "Preview or download the generated PDF",
+        "parameters": [
+          {
+            "name": "reportId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "expires",
+            "in": "query",
+            "required": true,
+            "type": "integer"
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "type": "boolean",
+            "default": false,
+            "description": "Set true to download; omit or set false to preview inline."
+          }
+        ],
+        "produces": [
+          "application/pdf"
+        ],
+        "responses": {
+          "200": {
+            "description": "Attendance PDF file.",
+            "schema": {
+              "type": "file"
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/attendance/user/tracking/session/start": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Start or resume location tracking for the employee's active attendance session",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tracking session created or the existing active session returned. For a new session, resumed=false. If the same attendance session is already being tracked, the same trackingSessionId is returned with resumed=true and message 'Location tracking session is already active'.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "status",
+                "message",
+                "data"
+              ],
+              "properties": {
+                "status": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "message": {
+                  "type": "string",
+                  "example": "Location tracking session started successfully"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "trackingSessionId",
+                      "attendanceDateKey",
+                      "startedAt",
+                      "status",
+                      "resumed"
+                    ],
+                    "properties": {
+                      "trackingSessionId": {
+                        "type": "string",
+                        "example": "675abc123456789012345678",
+                        "description": "Generated by the backend; use this ID for stop, points/batch and events/batch."
+                      },
+                      "attendanceDateKey": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-12-09"
+                      },
+                      "startedAt": {
+                        "type": "integer",
+                        "format": "int64",
+                        "example": 1796790600000,
+                        "description": "Unix timestamp in milliseconds."
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "active"
+                        ],
+                        "example": "active",
+                        "description": "The HTTP response normalizes this value to lowercase."
+                      },
+                      "resumed": {
+                        "type": "boolean",
+                        "example": false,
+                        "description": "false for a newly created session; true when an already-active session for the same attendance clock-in is returned."
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "status": 1,
+                "message": "Location tracking session started successfully",
+                "data": [
+                  {
+                    "trackingSessionId": "675abc123456789012345678",
+                    "attendanceDateKey": "2026-12-09",
+                    "startedAt": 1796790600000,
+                    "status": "active",
+                    "resumed": false
+                  }
+                ]
+              }
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Location tracking session started successfully",
+                "data": [
+                  {
+                    "trackingSessionId": "675abc123456789012345678",
+                    "attendanceDateKey": "2026-12-09",
+                    "startedAt": 1796790600000,
+                    "status": "active",
+                    "resumed": false
+                  }
+                ]
+              }
+            },
+            "x-examples": {
+              "alreadyActive": {
+                "status": 1,
+                "message": "Location tracking session is already active",
+                "data": [
+                  {
+                    "trackingSessionId": "675abc123456789012345678",
+                    "attendanceDateKey": "2026-12-09",
+                    "startedAt": 1796790600000,
+                    "status": "active",
+                    "resumed": true
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "description": "No request body is required. The backend creates the tracking session and returns trackingSessionId. If the same attendance clock-in already has an active tracking session, the existing ID is returned with resumed=true."
+      }
+    },
+    "/attendance/user/tracking/session/stop": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Stop the employee's location tracking session",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "trackingSessionId"
+              ],
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string",
+                  "example": "64f000000000000000000001"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Location tracking session stopped"
+          }
+        }
+      }
+    },
+    "/attendance/user/tracking/points/batch": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Upload raw GPS samples for historical route storage",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "trackingSessionId",
+                "points"
+              ],
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string"
+                },
+                "points": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "pointId",
+                      "capturedAt",
+                      "latitude",
+                      "longitude"
+                    ],
+                    "properties": {
+                      "pointId": {
+                        "type": "string",
+                        "example": "point-001"
+                      },
+                      "sequence": {
+                        "type": "integer",
+                        "example": 1
+                      },
+                      "capturedAt": {
+                        "type": "integer",
+                        "example": 1796634030000
+                      },
+                      "latitude": {
+                        "type": "number",
+                        "example": 10.7905
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "example": 78.7047
+                      },
+                      "accuracyMeters": {
+                        "type": "number",
+                        "example": 8.5
+                      },
+                      "speedMps": {
+                        "type": "number",
+                        "example": 2.4
+                      },
+                      "headingDegrees": {
+                        "type": "number",
+                        "example": 120
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Location samples stored; duplicate point IDs are ignored"
+          }
+        }
+      }
+    },
+    "/attendance/user/tracking/events/batch": {
+      "post": {
+        "tags": [
+          "Tracking Ingestion"
+        ],
+        "summary": "Upload visit, spot, trip and heartbeat events",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "trackingSessionId",
+                "events"
+              ],
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string"
+                },
+                "events": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 500,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "eventId",
+                      "eventType",
+                      "occurredAt"
+                    ],
+                    "properties": {
+                      "eventId": {
+                        "type": "string",
+                        "example": "event-001"
+                      },
+                      "eventType": {
+                        "type": "string",
+                        "enum": [
+                          "visit",
+                          "spot",
+                          "trip",
+                          "heartbeat"
+                        ]
+                      },
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "arrive",
+                          "depart",
+                          "mark",
+                          "start",
+                          "end",
+                          "ping"
+                        ]
+                      },
+                      "occurredAt": {
+                        "type": "integer",
+                        "example": 1796634030000
+                      },
+                      "tripId": {
+                        "type": "string"
+                      },
+                      "visitId": {
+                        "type": "string"
+                      },
+                      "placeId": {
+                        "type": "string"
+                      },
+                      "placeName": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "latitude": {
+                        "type": "number"
+                      },
+                      "longitude": {
+                        "type": "number"
+                      },
+                      "batteryPercent": {
+                        "type": "number"
+                      },
+                      "networkType": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tracking events stored; duplicate event IDs are ignored"
+          }
+        }
+      }
+    },
+    "/attendance/admin/tracking/day-history": {
+      "post": {
+        "tags": [
+          "Tracking Admin"
+        ],
+        "summary": "Get an employee's tracking sessions, trips, visits and spots for a date",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "employeeId",
+                "dateKey"
+              ],
+              "properties": {
+                "employeeId": {
+                  "type": "string"
+                },
+                "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-07"
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Employee daily tracking history"
+          }
+        }
+      }
+    },
+    "/attendance/admin/tracking/route-points": {
+      "post": {
+        "tags": [
+          "Tracking Admin"
+        ],
+        "summary": "Get cursor-paginated route points for a tracking session or trip",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "required": [
+                "trackingSessionId"
+              ],
+              "properties": {
+                "trackingSessionId": {
+                  "type": "string"
+                },
+                "tripId": {
+                  "type": "string"
+                },
+                "limit": {
+                  "type": "integer",
+                  "example": 500
+                },
+                "cursor": {
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Historical route points and cursor pagination"
+          }
+        }
       }
     }
   },
