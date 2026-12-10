@@ -182,7 +182,7 @@ taskRouter.get(
   "/user/tasks/:assignmentId/history",
   /* #swagger.tags = ['Task User'] */
   /* #swagger.summary = 'Get the complete lifecycle history for one assigned task' */
-  /* #swagger.description = 'Returns task title, assigned date, description and the lifecycle events for this employee assignment, ordered newest first to match the timeline design. Events include Assigned, Submitted, Rejected, Reassigned, Transferred and Completed. Event timestamps are Unix milliseconds. The authenticated owner can view the history even after the assignment is transferred.' */
+  /* #swagger.description = 'Returns task title, assigned date, description and lifecycle events newest first. Each event includes status and timestamp (Unix milliseconds). Assigned events include startDate/endDate (Unix milliseconds). Reassigned and Transferred events also include reassignedTo as an array of recipient employees with employeeId, assignmentId, name, assignmentType, startDate and endDate. The authenticated owner can view history after transfer.' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
   /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', default: 10 } */

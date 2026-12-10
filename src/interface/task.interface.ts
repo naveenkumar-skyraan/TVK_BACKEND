@@ -74,6 +74,16 @@ export interface ITaskAssignmentHistory {
   employeeId: Types.ObjectId;
   status: "Assigned" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed";
   timestamp: Date;
+  startDate?: Date;
+  endDate?: Date;
+  reassignedTo?: Array<{
+    employeeId: Types.ObjectId;
+    assignmentId: Types.ObjectId;
+    name?: string | null;
+    assignmentType: "Primary" | "Additional";
+    startDate: Date;
+    endDate: Date;
+  }>;
   reason?: string;
   performedBy?: Types.ObjectId;
   sourceId?: Types.ObjectId;

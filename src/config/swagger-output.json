@@ -3113,7 +3113,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Complete lifecycle timeline for one employee's assignment. Returns task title, assigned date, description and status events newest first. Event timestamps are Unix milliseconds. The assignment owner can view this timeline after transfer.",
+            "description": "Complete lifecycle timeline for one employee's assignment. Returns task title, assigned date, description and status events newest first. Event timestamps and event startDate/endDate values are Unix milliseconds. Reassigned and Transferred events include reassignedTo as an array, with each recipient's employeeId, assignmentId, name, assignmentType and own startDate/endDate in Unix milliseconds. The assignment owner can view this timeline after transfer.",
             "schema": {
               "type": "object",
               "example": {
@@ -3129,11 +3129,43 @@
                     "history": [
                       {
                         "status": "Transferred",
-                        "timestamp": 1796803200000
+                        "timestamp": 1796803200000,
+                        "startDate": 1796716800000,
+                        "endDate": 1796976000000,
+                        "reassignedTo": [
+                          {
+                            "employeeId": "64f000000000000000000003",
+                            "assignmentId": "64f000000000000000000024",
+                            "name": "Naveen",
+                            "assignmentType": "Additional",
+                            "startDate": 1796889600000,
+                            "endDate": 1797494400000
+                          },
+                          {
+                            "employeeId": "64f000000000000000000004",
+                            "assignmentId": "64f000000000000000000025",
+                            "name": "Suresh",
+                            "assignmentType": "Additional",
+                            "startDate": 1796889600000,
+                            "endDate": 1797494400000
+                          }
+                        ]
                       },
                       {
                         "status": "Reassigned",
-                        "timestamp": 1796716800000
+                        "timestamp": 1796716800000,
+                        "startDate": 1796716800000,
+                        "endDate": 1796976000000,
+                        "reassignedTo": [
+                          {
+                            "employeeId": "64f000000000000000000002",
+                            "assignmentId": "64f000000000000000000021",
+                            "name": "Karthi",
+                            "assignmentType": "Additional",
+                            "startDate": 1796716800000,
+                            "endDate": 1796976000000
+                          }
+                        ]
                       },
                       {
                         "status": "Rejected",
@@ -3145,7 +3177,9 @@
                       },
                       {
                         "status": "Assigned",
-                        "timestamp": 1796457600000
+                        "timestamp": 1796457600000,
+                        "startDate": 1796457600000,
+                        "endDate": 1796716800000
                       }
                     ],
                     "pagination": {

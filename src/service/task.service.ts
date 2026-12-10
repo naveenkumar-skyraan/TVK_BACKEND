@@ -135,6 +135,16 @@ const recordAssignmentHistoryEvent = async (input: {
   employeeId: any;
   status: "Assigned" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed";
   timestamp?: Date;
+  startDate?: Date;
+  endDate?: Date;
+  reassignedTo?: Array<{
+    employeeId: any;
+    assignmentId: any;
+    name?: string | null;
+    assignmentType: "Primary" | "Additional";
+    startDate: Date;
+    endDate: Date;
+  }>;
   reason?: string | null;
   performedBy?: any;
   sourceId?: any;
@@ -150,6 +160,9 @@ const recordAssignmentHistoryEvent = async (input: {
         employeeId: input.employeeId,
         status: input.status,
         timestamp: input.timestamp || new Date(),
+        ...(input.startDate ? { startDate: input.startDate } : {}),
+        ...(input.endDate ? { endDate: input.endDate } : {}),
+        ...(input.reassignedTo ? { reassignedTo: input.reassignedTo } : {}),
         ...(input.reason ? { reason: String(input.reason).trim().slice(0, 1000) } : {}),
         ...(input.performedBy ? { performedBy: input.performedBy } : {}),
         ...(input.sourceId ? { sourceId: input.sourceId } : {}),
@@ -369,6 +382,8 @@ export class TaskService {
           employeeId: assignment.employeeId,
           status: "Assigned",
           timestamp: assignment.created_at || new Date(),
+          startDate: assignment.assignedStartDate,
+          endDate: assignment.assignedEndDate,
           performedBy: objectId(adminId),
           eventKey: `assignment:${String(assignment._id)}:assigned`,
         })
@@ -747,12 +762,40 @@ export class TaskService {
       }
 
       const selectedHistoryStatus = selectedIsRetained ? "Reassigned" : "Transferred";
+      const recipientAssignmentRows = selectedIsRetained
+        ? [{
+            _id: selectedAssignment._id,
+            employeeId: selectedAssignment.employeeId,
+            assignmentType: selectedAssignment.assignmentType,
+            assignedStartDate: assignedStartDate,
+            assignedEndDate: assignedEndDate,
+          }]
+        : createdAssignments;
+      const recipientUsers = await getUsersByIds(recipientAssignmentRows.map((item: any) => item.employeeId));
+      const reassignedTo = recipientAssignmentRows.map((item: any) => ({
+        employeeId: item.employeeId,
+        assignmentId: item._id,
+        name: recipientUsers.get(String(item.employeeId))?.name || null,
+        assignmentType: item.assignmentType,
+        startDate: new Date(item.assignedStartDate || assignedStartDate),
+        endDate: new Date(item.assignedEndDate || assignedEndDate),
+      }));
+      const selectedEventStartDate = selectedIsRetained
+        ? assignedStartDate
+        : new Date(oldAssignmentSnapshot.assignedStartDate || task.startDate);
+      const selectedEventEndDate = selectedIsRetained
+        ? assignedEndDate
+        : new Date(oldAssignmentSnapshot.assignedEndDate || task.endDate);
+
       createdHistoryKeys.push(await recordAssignmentHistoryEvent({
         taskId: objectId(taskId),
         assignmentId: selectedAssignment._id,
         employeeId: selectedAssignment.employeeId,
         status: selectedHistoryStatus,
         timestamp: now,
+        startDate: selectedEventStartDate,
+        endDate: selectedEventEndDate,
+        reassignedTo,
         reason: reassignReason,
         performedBy: objectId(adminId),
       }));
@@ -764,6 +807,8 @@ export class TaskService {
           employeeId: assignment.employeeId,
           status: "Assigned",
           timestamp: assignment.created_at || now,
+          startDate: assignment.assignedStartDate || assignedStartDate,
+          endDate: assignment.assignedEndDate || assignedEndDate,
           performedBy: objectId(adminId),
           eventKey: `assignment:${String(assignment._id)}:assigned`,
         }));
@@ -1486,6 +1531,8 @@ export class TaskService {
           employeeId: assignment.employeeId,
           status: "Assigned",
           timestamp: assignment.created_at || new Date(),
+          startDate: assignment.assignedStartDate,
+          endDate: assignment.assignedEndDate,
           performedBy: assignment.assignedBy,
           eventKey: `assignment:${String(assignment._id)}:assigned`,
         });
@@ -1511,7 +1558,7 @@ export class TaskService {
       const rows = await TaskAssignmentHistoryModel.find(query)
         .sort({ timestamp: -1, _id: -1 })
         .limit(limit + 1)
-        .select("_id status timestamp")
+        .select("_id status timestamp startDate endDate reassignedTo")
         .lean();
       const hasNextPage = rows.length > limit;
       const historyRows = hasNextPage ? rows.slice(0, limit) : rows;
@@ -1529,6 +1576,18 @@ export class TaskService {
         history: historyRows.map((item: any) => ({
           status: item.status,
           timestamp: new Date(item.timestamp).getTime(),
+          ...(item.startDate ? { startDate: new Date(item.startDate).getTime() } : {}),
+          ...(item.endDate ? { endDate: new Date(item.endDate).getTime() } : {}),
+          ...(["Reassigned", "Transferred"].includes(item.status) ? {
+            reassignedTo: (item.reassignedTo || []).map((recipient: any) => ({
+              employeeId: String(recipient.employeeId),
+              assignmentId: String(recipient.assignmentId),
+              name: recipient.name || null,
+              assignmentType: recipient.assignmentType,
+              startDate: recipient.startDate ? new Date(recipient.startDate).getTime() : null,
+              endDate: recipient.endDate ? new Date(recipient.endDate).getTime() : null,
+            })),
+          } : {}),
         })),
         pagination: { limit, nextCursor, hasNextPage },
       });

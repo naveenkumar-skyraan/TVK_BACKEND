@@ -8,6 +8,18 @@ export type TaskAssignmentHistoryStatus =
   | "Transferred"
   | "Completed";
 
+const reassignedToSchema = new Schema(
+  {
+    employeeId: { type: Schema.Types.ObjectId, required: true, ref: "users" },
+    assignmentId: { type: Schema.Types.ObjectId, required: true, ref: "TaskAssignment" },
+    name: { type: String, trim: true },
+    assignmentType: { type: String, enum: ["Primary", "Additional"], required: true },
+    startDate: { type: Date, required: true },
+    endDate: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const taskAssignmentHistorySchema = new Schema(
   {
     taskId: { type: Schema.Types.ObjectId, required: true, index: true, ref: "Task" },
@@ -19,6 +31,11 @@ const taskAssignmentHistorySchema = new Schema(
       required: true,
     },
     timestamp: { type: Date, required: true, default: Date.now },
+    // Effective assignment date range captured when this lifecycle event occurred.
+    startDate: { type: Date },
+    endDate: { type: Date },
+    // Employees who received the task as part of a Reassigned/Transferred event.
+    reassignedTo: { type: [reassignedToSchema], default: undefined },
     reason: { type: String, trim: true, maxlength: 1000 },
     performedBy: { type: Schema.Types.ObjectId, ref: "users" },
     sourceId: { type: Schema.Types.ObjectId },
