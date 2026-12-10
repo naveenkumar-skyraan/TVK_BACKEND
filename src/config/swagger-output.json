@@ -2495,7 +2495,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "Get task details with current primary/additional employees and their statuses",
+        "summary": "Get task details with primary/additional employee IDs and names",
         "parameters": [
           {
             "name": "taskId",
@@ -2507,7 +2507,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns task details and only currently active assignments. Removed employees are not included in the admin current roster. Use assignments[]._id as reassign_assignment_id when the admin selects one employee for reassignment.",
+            "description": "Complete task data for the admin detail/edit page, including the current active primary/additional employees, their current statuses, documents and status counts. Removed employees are not returned to the admin roster.",
             "schema": {
               "type": "object",
               "example": {
@@ -2604,8 +2604,7 @@
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Returns task details and only currently active assignments. Removed employees are not included in the admin current roster."
+        ]
       },
       "put": {
         "tags": [
@@ -2619,45 +2618,45 @@
           {
             "name": "click_action",
             "in": "formData",
-            "required": true,
             "type": "string",
-            "description": "Required. Identifies whether the admin opened the page with Edit or Reassign.",
+            "required": true,
             "enum": [
               "edit",
               "reassign"
             ],
+            "description": "Required. Identifies whether the page was opened with Edit or Reassign.",
             "example": "reassign"
           },
           {
             "name": "reassign_assignment_id",
             "in": "formData",
-            "required": false,
             "type": "string",
-            "description": "Required only for click_action=reassign. Use the selected employee assignment _id from GET /task/admin/tasks/{taskId}.",
+            "required": false,
+            "description": "Required only for click_action=reassign. Use the selected employee's assignment _id from GET /task/admin/tasks/{taskId}.",
             "example": "64f000000000000000000021"
           },
           {
             "name": "reassign_reason",
             "in": "formData",
-            "required": false,
             "type": "string",
+            "required": false,
             "description": "Optional and nullable. Accepted only for click_action=reassign.",
             "example": "Employee availability changed."
           },
           {
             "name": "assignedStartDate",
             "in": "formData",
-            "description": "For click_action=reassign only. Optional employee-specific start date (ISO date or datetime). Send together with assignedEndDate. Does not change the parent task or other employees.",
-            "required": false,
             "type": "string",
+            "required": false,
+            "description": "For click_action=reassign only. Optional employee-specific start date (ISO date or datetime). Send together with assignedEndDate. Does not change the parent task or other employees.",
             "example": "2026-12-15"
           },
           {
             "name": "assignedEndDate",
             "in": "formData",
-            "description": "For click_action=reassign only. Optional employee-specific end date (ISO date or datetime). Send together with assignedStartDate. Does not change the parent task or other employees.",
-            "required": false,
             "type": "string",
+            "required": false,
+            "description": "For click_action=reassign only. Optional employee-specific end date (ISO date or datetime). Send together with assignedStartDate. Does not change the parent task or other employees.",
             "example": "2026-12-20"
           },
           {
@@ -2665,47 +2664,47 @@
             "in": "formData",
             "type": "string",
             "required": false,
-            "example": "Inspect street lights",
-            "description": "For click_action=edit only. Task title; Edit is allowed only before the task start date."
+            "description": "For click_action=edit only. Task title; Edit is allowed only before the task start date.",
+            "example": "Inspect street lights"
           },
           {
             "name": "description",
             "in": "formData",
             "type": "string",
             "required": false,
-            "example": "Inspect and report damaged street lights.",
-            "description": "For click_action=edit only. Task description; Edit is allowed only before the task start date."
+            "description": "For click_action=edit only. Task description; Edit is allowed only before the task start date.",
+            "example": "Inspect and report damaged street lights."
           },
           {
             "name": "startDate",
             "in": "formData",
             "type": "string",
             "required": false,
-            "example": "2026-12-15",
-            "description": "For click_action=edit only. Parent task start date. Must remain in the future; tasks cannot be edited once their start date is reached."
+            "description": "For click_action=edit only. Parent task start date. Must remain in the future; tasks cannot be edited once their start date is reached.",
+            "example": "2026-12-15"
           },
           {
             "name": "endDate",
             "in": "formData",
             "type": "string",
             "required": false,
-            "example": "2026-12-20",
-            "description": "For click_action=edit only. Parent task end date. Must not be earlier than startDate."
+            "description": "For click_action=edit only. Parent task end date. Must not be earlier than startDate.",
+            "example": "2026-12-20"
           },
           {
             "name": "primaryEmployeeId",
             "in": "formData",
-            "required": false,
             "type": "string",
-            "description": "For reassign, send the final primary employee. If the selected employee is Primary and removed, select a new Primary; non-selected employees cannot change roles.",
+            "required": false,
+            "description": "For reassign, send the final Primary employee. A selected Primary may be replaced by a new employee; all non-selected employees retain their roles.",
             "example": "64f000000000000000000001"
           },
           {
             "name": "additionalEmployeeIds",
             "in": "formData",
-            "required": false,
             "type": "string",
-            "description": "For reassign, send the complete final additional employee ID array. Existing non-selected additional employees must remain. Send [] if none remain.",
+            "required": false,
+            "description": "For reassign, send the complete final Additional roster as a JSON array. Existing non-selected Additional employees must remain. Send [] when none remain.",
             "example": "[\"64f000000000000000000002\"]"
           },
           {
@@ -2729,7 +2728,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Edit is allowed only while the parent task startDateKey is later than the current Asia/Kolkata date. Edit may update task title, description, parent startDate/endDate and task documents, but cannot change the employee roster. Reassign requires reassign_assignment_id and the complete final primaryEmployeeId/additionalEmployeeIds roster. Reassign may optionally receive assignedStartDate and assignedEndDate together; these update only the selected employee assignment, or are used for new replacement assignments, without changing the parent task dates or non-selected employee dates. If the selected employee remains in the final roster, the existing assignment ID and latestSubmissionId are preserved and a Reassigned lifecycle event is appended. If removed, only that assignment becomes inactive with status Transferred. New employees receive new assignments. Non-selected employee assignments remain unchanged.",
+            "description": "click_action=edit is allowed only while the task start date is in the future; it updates task title, description, task dates and original task documents without changing the employee roster. Once the task start date is reached, Edit is rejected. click_action=reassign requires reassign_assignment_id and the final primaryEmployeeId/additionalEmployeeIds roster. Optional assignedStartDate and assignedEndDate must be sent together and change only the selected employee's assignment date range (and any newly added replacement assignment dates), never the parent task dates or non-selected employee dates. Retaining the selected employee keeps the same assignment ID and latestSubmissionId, records a Reassigned lifecycle event, and preserves all submission versions. Removing the selected employee records Transferred and deactivates only that assignment. New employees receive new assignments. Non-selected employee assignments remain unchanged.",
             "schema": {
               "type": "object",
               "example": {
@@ -2741,29 +2740,13 @@
                     "selectedAssignment": {
                       "_id": "64f000000000000000000021",
                       "employeeId": "64f000000000000000000002",
-                      "assignmentType": "Additional",
                       "status": "Reassigned",
                       "isActive": true,
                       "latestSubmissionId": "64f000000000000000000031"
                     },
                     "selectedEmployeeStatus": "Reassigned",
                     "sameAssignmentIdRetained": true,
-                    "assignments": [
-                      {
-                        "_id": "64f000000000000000000020",
-                        "employeeId": "64f000000000000000000001",
-                        "assignmentType": "Primary",
-                        "status": "Completed",
-                        "isActive": true
-                      },
-                      {
-                        "_id": "64f000000000000000000021",
-                        "employeeId": "64f000000000000000000002",
-                        "assignmentType": "Additional",
-                        "status": "Reassigned",
-                        "isActive": true
-                      }
-                    ],
+                    "assignments": [],
                     "newAssignments": [],
                     "notificationsCreated": 0
                   }
@@ -2788,8 +2771,7 @@
           {
             "BearerAuth": []
           }
-        ],
-        "description": "click_action is required. Use edit to update task details without changing the roster. Use reassign with reassign_assignment_id to change only the selected employee. If the selected employee remains in the final roster, the existing assignment ID is retained and a Reassigned lifecycle event is appended; submission versions stay attached to that same assignment. If the selected employee is removed, only that assignment becomes inactive with status Transferred. New employees receive new assignments. Every non-selected employee retains their existing role, status, submissions and assignment ID. reassign_reason is optional and is accepted only for click_action=reassign."
+        ]
       }
     },
     "/task/admin/assignments/{assignmentId}/submissions": {
@@ -2809,7 +2791,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns only the latest submission for the selected active assignment. The admin does not receive submission-version history; employee-side versions remain available to the assignment owner.",
+            "description": "Latest submission only for the selected active assignment. Employee-side submission history remains separately available to the employee.",
             "schema": {
               "type": "object",
               "example": {
@@ -2824,8 +2806,9 @@
                         "version": 2,
                         "completionDescription": "Work completed.",
                         "documents": [],
-                        "status": "Submitted",
-                        "submittedAt": "2026-12-10T06:00:00.000Z"
+                        "status": "Approved",
+                        "reviewedBy": "64f000000000000000000002",
+                        "reviewedAt": "2026-12-04T09:00:00.000Z"
                       }
                     ],
                     "pagination": {
@@ -2852,8 +2835,7 @@
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Returns only the latest submission for the selected active assignment. The admin does not receive submission-version history; employee-side versions remain available to the assignment owner."
+        ]
       }
     },
     "/task/admin/assignments/{assignmentId}/review": {
@@ -2984,7 +2966,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns different tasks assigned to the authenticated employee for the selected calendar date. Each task includes its current assignment status. Transferred assignments remain visible to their former owner as read-only cards; the task lifecycle timeline is fetched separately from /task/user/tasks/{assignmentId}/history.",
+            "description": "Tasks for the selected calendar date, including active assignments and transferred assignments retained as read-only cards for the former assignee. Transferred cards are visible only to their former owner.",
             "schema": {
               "type": "object",
               "example": {
@@ -2992,25 +2974,16 @@
                 "message": "Your tasks fetched successfully",
                 "data": [
                   {
-                    "dateKey": "2026-12-10",
                     "tasks": [
                       {
-                        "taskId": "64f000000000000000000010",
-                        "assignmentId": "64f000000000000000000020",
-                        "title": "Electricity Problem",
-                        "status": "Completed",
-                        "isActive": true,
-                        "isHistory": false,
-                        "canSubmit": false
-                      },
-                      {
-                        "taskId": "64f000000000000000000011",
                         "assignmentId": "64f000000000000000000021",
-                        "title": "Water Problem",
+                        "taskId": "64f000000000000000000010",
                         "status": "Transferred",
                         "isActive": false,
                         "isHistory": true,
-                        "canSubmit": false
+                        "canSubmit": false,
+                        "title": "Electricity Problem",
+                        "description": "Inspect the electricity connection."
                       }
                     ],
                     "pagination": {
@@ -3041,7 +3014,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Returns different tasks assigned to the authenticated employee for the selected calendar date. Each task includes its current assignment status. Transferred assignments remain visible to their former owner as read-only cards; the task lifecycle timeline is fetched separately from /task/user/tasks/{assignmentId}/history."
+        "description": "Returns tasks assigned to the authenticated employee whose assignment period covers dateKey, including transferred assignments as read-only cards for their former owner. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported."
       }
     },
     "/task/user/tasks/{assignmentId}": {
@@ -3061,7 +3034,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns current details for the selected assignment. The assignment owner may also open a transferred assignment as read-only; transferred assignments cannot be submitted.",
+            "description": "Task details for the assignment owner. Transferred assignments remain readable as historical task details, including task description and original task documents, but cannot be submitted.",
             "schema": {
               "type": "object",
               "example": {
@@ -3070,19 +3043,20 @@
                 "data": [
                   {
                     "assignment": {
-                      "_id": "64f000000000000000000020",
-                      "status": "In Progress",
-                      "isActive": true
+                      "_id": "64f000000000000000000021",
+                      "status": "Transferred",
+                      "isActive": false
                     },
                     "task": {
                       "_id": "64f000000000000000000010",
-                      "title": "Repair damaged road",
-                      "description": "Inspect and repair the damaged road.",
+                      "title": "Electricity Problem",
+                      "description": "Inspect the electricity connection.",
+                      "startDateKey": "2026-12-08",
                       "documents": []
                     },
-                    "canSubmit": true,
-                    "isHistory": false,
-                    "reassignmentMessage": null,
+                    "canSubmit": false,
+                    "isHistory": true,
+                    "reassignmentMessage": "The task is transferred; you cannot continue or submit this task anymore.",
                     "latestSubmission": null
                   }
                 ]
@@ -3103,8 +3077,102 @@
           {
             "BearerAuth": []
           }
+        ]
+      }
+    },
+    "/task/user/tasks/{assignmentId}/history": {
+      "get": {
+        "tags": [
+          "Task User"
         ],
-        "description": "Returns current details for the selected assignment. The assignment owner may also open a transferred assignment as read-only; transferred assignments cannot be submitted."
+        "summary": "Get the complete lifecycle history for one assigned task",
+        "parameters": [
+          {
+            "name": "assignmentId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000020"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": "",
+            "description": "Number of lifecycle events per page; defaults to 10 and is capped at 100."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Opaque cursor returned as pagination.nextCursor. Omit on the first request.",
+            "example": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete lifecycle timeline for one employee's assignment. Returns task title, assigned date, description and status events newest first. Event timestamps are Unix milliseconds. The assignment owner can view this timeline after transfer.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task history fetched successfully",
+                "data": [
+                  {
+                    "taskId": "64f000000000000000000010",
+                    "assignmentId": "64f000000000000000000021",
+                    "taskTitle": "Electricity Problem",
+                    "assignedDate": "2026-12-08",
+                    "description": "Inspect the electricity connection.",
+                    "history": [
+                      {
+                        "status": "Transferred",
+                        "timestamp": 1796803200000
+                      },
+                      {
+                        "status": "Reassigned",
+                        "timestamp": 1796716800000
+                      },
+                      {
+                        "status": "Rejected",
+                        "timestamp": 1796630400000
+                      },
+                      {
+                        "status": "Submitted",
+                        "timestamp": 1796544000000
+                      },
+                      {
+                        "status": "Assigned",
+                        "timestamp": 1796457600000
+                      }
+                    ],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/task/user/tasks/{assignmentId}/submissions": {
@@ -3236,7 +3304,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "Get submission versions for the authenticated employee assignment",
+        "summary": "Get all submission versions for the authenticated employee task using cursor pagination",
         "parameters": [
           {
             "name": "assignmentId",
@@ -3256,7 +3324,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns the employee-owned submission versions and proof documents, including after transfer. This is submission-version history, not the task lifecycle timeline; use /task/user/tasks/{assignmentId}/history for Assigned, Submitted, Rejected, Reassigned, Transferred and Completed events.",
+            "description": "Cursor-paginated submission versions and proof documents for the authenticated employee's own assignment, including transferred assignments. This endpoint returns the employee's full submission-version history; it is separate from the lifecycle history endpoint.",
             "schema": {
               "type": "object",
               "example": {
@@ -3289,8 +3357,7 @@
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Returns the employee-owned submission versions and proof documents, including after transfer. This is submission-version history, not the task lifecycle timeline; use /task/user/tasks/{assignmentId}/history for Assigned, Submitted, Rejected, Reassigned, Transferred and Completed events."
+        ]
       }
     },
     "/task/user/notifications": {
@@ -5245,7 +5312,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns both lists for the selected date. Transferred task history is summary-only and cannot be submitted.",
+            "description": "Returns both lists for the selected date. Transferred task assignments remain visible to their former owner as read-only items and cannot be submitted.",
             "schema": {
               "type": "object",
               "example": {
@@ -7099,112 +7166,6 @@
                 "name": "main"
               }
             }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/task/user/tasks/{assignmentId}/history": {
-      "get": {
-        "tags": [
-          "Task User"
-        ],
-        "summary": "Get complete lifecycle history for one task assignment",
-        "description": "Returns one employee assignment's lifecycle timeline, including task title, assigned date, description and status events. Events are returned newest first to match the timeline design. Event timestamps are Unix milliseconds. The authenticated assignment owner can read this history after the assignment becomes Transferred.",
-        "consumes": [
-          "application/json"
-        ],
-        "produces": [
-          "application/json"
-        ],
-        "parameters": [
-          {
-            "name": "assignmentId",
-            "in": "path",
-            "required": true,
-            "type": "string",
-            "description": "The assignment _id from the employee task list."
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "type": "integer",
-            "description": "Number of history events per page; defaults to 10 and is capped at 100."
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "required": false,
-            "type": "string",
-            "description": "Opaque cursor from pagination.nextCursor. Omit on the first request."
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Task lifecycle history fetched successfully.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Task history fetched successfully",
-                "data": [
-                  {
-                    "taskId": "64f000000000000000000010",
-                    "assignmentId": "64f000000000000000000021",
-                    "taskTitle": "Electricity Problem",
-                    "assignedDate": "2026-12-08",
-                    "description": "Inspect the electricity connection and submit the completion proof.",
-                    "history": [
-                      {
-                        "status": "Transferred",
-                        "timestamp": 1796803200000
-                      },
-                      {
-                        "status": "Reassigned",
-                        "timestamp": 1796716800000
-                      },
-                      {
-                        "status": "Rejected",
-                        "timestamp": 1796630400000
-                      },
-                      {
-                        "status": "Submitted",
-                        "timestamp": 1796544000000
-                      },
-                      {
-                        "status": "Assigned",
-                        "timestamp": 1796457600000
-                      }
-                    ],
-                    "pagination": {
-                      "limit": 10,
-                      "nextCursor": null,
-                      "hasNextPage": false
-                    }
-                  }
-                ]
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid assignment ID, limit or cursor."
-          },
-          "403": {
-            "description": "The assignment does not belong to the authenticated employee."
-          },
-          "404": {
-            "description": "Assignment or task not found."
-          },
-          "500": {
-            "description": "Unable to fetch task lifecycle history."
-          },
-          "503": {
-            "description": "Task service database is unavailable."
           }
         },
         "security": [
