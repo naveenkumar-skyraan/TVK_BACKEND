@@ -14,7 +14,7 @@ const taskAssignmentSchema = new Schema<ITaskAssignment>(
     isActive: { type: Boolean, default: true, index: true },
     status: {
       type: String,
-      enum: ["Upcoming", "In Progress", "Submitted", "Rejected", "Completed", "Reassigned"],
+      enum: ["Upcoming", "In Progress", "Submitted", "Rejected", "Completed", "Reassigned", "Transferred"],
       default: "Upcoming",
       required: true,
     },

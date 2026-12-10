@@ -133,6 +133,161 @@ const backfillTaskDateKeys = async (TaskModel: mongoose.Model<any>): Promise<voi
 
 };
 
+
+/**
+ * Backfills the employee-facing lifecycle timeline and normalizes legacy removed
+ * assignments from inactive Reassigned to Transferred. Submission events are
+ * reconstructed from submittedAt/reviewedAt timestamps.
+ */
+const backfillTaskAssignmentHistory = async (
+  TaskAssignmentModel: mongoose.Model<any>,
+  TaskSubmissionModel: mongoose.Model<any>,
+  TaskAssignmentHistoryModel: mongoose.Model<any>,
+): Promise<void> => {
+  const migrations = mongoose.connection.collection("tvk_module_migrations");
+  const migrationId = "task_assignment_history_v3";
+  const completed = await migrations.findOne({ _id: migrationId });
+  if (completed) return;
+
+  const historyCollection = TaskAssignmentHistoryModel.collection;
+  const assignmentCursor = TaskAssignmentModel.find({})
+    .select("_id taskId employeeId status isActive created_at updated_at assignedBy reassignedAt reassignedBy reassignmentMessage")
+    .lean()
+    .cursor({ batchSize: 500 });
+
+  for await (const assignment of assignmentCursor as any) {
+    const assignedAt = assignment.created_at || assignment.updated_at || new Date();
+    await historyCollection.updateOne(
+      { eventKey: `assignment:${String(assignment._id)}:assigned` },
+      {
+        $setOnInsert: {
+          taskId: assignment.taskId,
+          assignmentId: assignment._id,
+          employeeId: assignment.employeeId,
+          status: "Assigned",
+          timestamp: new Date(assignedAt),
+          eventKey: `assignment:${String(assignment._id)}:assigned`,
+          performedBy: assignment.assignedBy,
+        },
+      },
+      { upsert: true },
+    );
+
+    // Legacy removed assignments used inactive + Reassigned. Normalize those
+    // old records to Transferred. New active Reassigned records represent the
+    // same employee being retained and reassigned on the same assignment ID.
+    if (assignment.isActive === false && ["Reassigned", "Transferred"].includes(String(assignment.status))) {
+      // Older roster-removal code stored inactive removed assignments as
+      // Reassigned. Normalize the persisted assignment state to Transferred
+      // so the employee task list and history use the correct lifecycle status.
+      if (assignment.status === "Reassigned") {
+        await TaskAssignmentModel.updateOne(
+          { _id: assignment._id, isActive: false, status: "Reassigned" },
+          { $set: { status: "Transferred" } },
+        );
+      }
+      const transferAt = assignment.reassignedAt || assignment.updated_at || assignedAt;
+      const eventKey = `assignment:${String(assignment._id)}:transferred`;
+      await historyCollection.updateOne(
+        { eventKey },
+        {
+          $setOnInsert: {
+            taskId: assignment.taskId,
+            assignmentId: assignment._id,
+            employeeId: assignment.employeeId,
+            status: "Transferred",
+            timestamp: new Date(transferAt),
+            eventKey,
+            performedBy: assignment.reassignedBy,
+          },
+        },
+        { upsert: true },
+      );
+    } else if (assignment.isActive === true && assignment.status === "Reassigned") {
+      const reassignedAt = assignment.reassignedAt || assignment.updated_at || assignedAt;
+      const eventKey = `assignment:${String(assignment._id)}:legacy-reassigned`;
+      await historyCollection.updateOne(
+        { eventKey },
+        {
+          $setOnInsert: {
+            taskId: assignment.taskId,
+            assignmentId: assignment._id,
+            employeeId: assignment.employeeId,
+            status: "Reassigned",
+            timestamp: new Date(reassignedAt),
+            eventKey,
+            performedBy: assignment.reassignedBy,
+          },
+        },
+        { upsert: true },
+      );
+    }
+  }
+
+  const submissionCursor = TaskSubmissionModel.find({})
+    .select("_id taskId assignmentId employeeId status submittedAt reviewedAt reviewedBy rejectionReason created_at updated_at")
+    .lean()
+    .cursor({ batchSize: 500 });
+
+  for await (const submission of submissionCursor as any) {
+    const submittedAt = submission.submittedAt || submission.created_at || submission.updated_at || new Date();
+    const submittedEventKey = `submission:${String(submission._id)}:submitted`;
+    await historyCollection.updateOne(
+      { eventKey: submittedEventKey },
+      {
+        $setOnInsert: {
+          taskId: submission.taskId,
+          assignmentId: submission.assignmentId,
+          employeeId: submission.employeeId,
+          status: "Submitted",
+          timestamp: new Date(submittedAt),
+          eventKey: submittedEventKey,
+          sourceId: submission._id,
+        },
+      },
+      { upsert: true },
+    );
+
+    let reviewEventStatus: string | null = null;
+    if (submission.status === "Rejected" || submission.status === "Revision Requested") {
+      reviewEventStatus = "Rejected";
+    } else if (submission.status === "Approved") {
+      reviewEventStatus = "Completed";
+    }
+
+    if (reviewEventStatus) {
+      const reviewAt = submission.reviewedAt || submission.updated_at || submission.created_at || submittedAt;
+      const reviewEventKey = `submission:${String(submission._id)}:${reviewEventStatus.toLowerCase()}`;
+      await historyCollection.updateOne(
+        { eventKey: reviewEventKey },
+        {
+          $setOnInsert: {
+            taskId: submission.taskId,
+            assignmentId: submission.assignmentId,
+            employeeId: submission.employeeId,
+            status: reviewEventStatus,
+            timestamp: new Date(reviewAt),
+            reason: reviewEventStatus === "Rejected" ? submission.rejectionReason || undefined : undefined,
+            performedBy: submission.reviewedBy,
+            sourceId: submission._id,
+            eventKey: reviewEventKey,
+          },
+        },
+        { upsert: true },
+      );
+    }
+  }
+
+  try {
+    await migrations.insertOne({
+      _id: migrationId,
+      completedAt: new Date(),
+    });
+  } catch (error: any) {
+    if (error?.code !== 11000 && error?.codeName !== "DuplicateKey") throw error;
+  }
+};
+
 const ensureCollectionExists = async (model: mongoose.Model<any>): Promise<void> => {
   try {
     await model.createCollection();
@@ -195,6 +350,7 @@ export const initializeTaskDatabase = async (): Promise<void> => {
     const { TaskModel } = await import("../model/task.schema.js");
     const { TaskAssignmentModel } = await import("../model/taskAssignment.schema.js");
     const { TaskSubmissionModel } = await import("../model/taskSubmission.schema.js");
+    const { TaskAssignmentHistoryModel } = await import("../model/taskAssignmentHistory.schema.js");
     const { TaskNotificationModel } = await import("../model/taskNotification.schema.js");
 
     await ensureCollectionExists(TaskModel);
@@ -202,7 +358,9 @@ export const initializeTaskDatabase = async (): Promise<void> => {
     await ensureCollection(TaskModel);
     await ensureCollection(TaskAssignmentModel);
     await ensureCollection(TaskSubmissionModel);
+    await ensureCollection(TaskAssignmentHistoryModel);
     await ensureCollection(TaskNotificationModel);
+    await backfillTaskAssignmentHistory(TaskAssignmentModel, TaskSubmissionModel, TaskAssignmentHistoryModel);
 
     taskDatabaseInitialized = true;
     

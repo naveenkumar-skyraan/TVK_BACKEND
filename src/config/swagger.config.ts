@@ -109,7 +109,7 @@ async function generateSwagger() {
 
         if (isStatusFilter && path.startsWith("/task/")) {
           parameter.description = path.startsWith("/task/user/")
-            ? "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, History, Reassigned."
+            ? "Status values: All, Today, Upcoming, In Progress, Submitted, Completed, Rejected, History, Reassigned, Transferred."
             : "Status values: All, Upcoming, In Progress, Submitted, Rejected, Completed.";
         }
 
@@ -787,9 +787,9 @@ async function generateSwagger() {
   }
 
 
-  // Task Update uses the same form field names as Task Create. The assignment
-  // roster is replaced only when primaryEmployeeId is supplied; additional IDs
-  // are then interpreted as the complete optional Additional roster.
+  // Task Update distinguishes editing from reassignment. Edit may change task
+  // details but cannot change the employee roster. Reassign changes only the
+  // selected assignment and preserves every non-selected employee.
   const taskUpdate = generated.paths?.["/task/admin/tasks/{taskId}"]?.put;
   if (taskUpdate) {
     const parameters = Array.isArray(taskUpdate.parameters)
@@ -802,21 +802,66 @@ async function generateSwagger() {
       if (existingIndex >= 0) parameters[existingIndex] = parameter;
       else parameters.push(parameter);
     };
+    ensureUpdateFormParameter("click_action", {
+      name: "click_action", in: "formData", type: "string", required: true,
+      enum: ["edit", "reassign"], description: "Required. Identifies whether the page was opened with Edit or Reassign.",
+      example: "reassign",
+    });
+    ensureUpdateFormParameter("title", {
+      name: "title", in: "formData", type: "string", required: false,
+      description: "For click_action=edit only. Task title; Edit is allowed only before the task start date.",
+      example: "Inspect street lights",
+    });
+    ensureUpdateFormParameter("description", {
+      name: "description", in: "formData", type: "string", required: false,
+      description: "For click_action=edit only. Task description; Edit is allowed only before the task start date.",
+      example: "Inspect and report damaged street lights.",
+    });
+    ensureUpdateFormParameter("startDate", {
+      name: "startDate", in: "formData", type: "string", required: false,
+      description: "For click_action=edit only. Parent task start date. Must remain in the future; tasks cannot be edited once their start date is reached.",
+      example: "2026-12-15",
+    });
+    ensureUpdateFormParameter("endDate", {
+      name: "endDate", in: "formData", type: "string", required: false,
+      description: "For click_action=edit only. Parent task end date. Must not be earlier than startDate.",
+      example: "2026-12-20",
+    });
+    ensureUpdateFormParameter("reassign_assignment_id", {
+      name: "reassign_assignment_id", in: "formData", type: "string", required: false,
+      description: "Required only for click_action=reassign. Use the selected employee's assignment _id from GET /task/admin/tasks/{taskId}.",
+      example: "64f000000000000000000021",
+    });
+    ensureUpdateFormParameter("reassign_reason", {
+      name: "reassign_reason", in: "formData", type: "string", required: false,
+      description: "Optional and nullable. Accepted only for click_action=reassign.",
+      example: "Employee availability changed.",
+    });
+    ensureUpdateFormParameter("assignedStartDate", {
+      name: "assignedStartDate", in: "formData", type: "string", required: false,
+      description: "For click_action=reassign only. Optional employee-specific start date (ISO date or datetime). Send together with assignedEndDate. Does not change the parent task or other employees.",
+      example: "2026-12-15",
+    });
+    ensureUpdateFormParameter("assignedEndDate", {
+      name: "assignedEndDate", in: "formData", type: "string", required: false,
+      description: "For click_action=reassign only. Optional employee-specific end date (ISO date or datetime). Send together with assignedStartDate. Does not change the parent task or other employees.",
+      example: "2026-12-20",
+    });
     ensureUpdateFormParameter("primaryEmployeeId", {
       name: "primaryEmployeeId", in: "formData", type: "string", required: false,
-      description: "When supplied, this employee becomes the required Primary assignee. Omit this field to keep the existing employee roster.",
+      description: "For reassign, send the final Primary employee. A selected Primary may be replaced by a new employee; all non-selected employees retain their roles.",
       example: "64f000000000000000000001",
     });
     ensureUpdateFormParameter("additionalEmployeeIds", {
       name: "additionalEmployeeIds", in: "formData", type: "string", required: false,
-      description: "Optional JSON array of Additional employee IDs. Send [] to keep only the Primary employee. Do not send this field without primaryEmployeeId.",
+      description: "For reassign, send the complete final Additional roster as a JSON array. Existing non-selected Additional employees must remain. Send [] when none remain.",
       example: '["64f000000000000000000002"]',
     });
     ensureUpdateFormParameter("documents", {
       name: "documents", in: "formData", type: "file", required: false,
       description: "Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained.",
     });
-    const formOrder = ["title", "description", "startDate", "endDate", "primaryEmployeeId", "additionalEmployeeIds", "documents"];
+    const formOrder = ["click_action", "reassign_assignment_id", "reassign_reason", "assignedStartDate", "assignedEndDate", "title", "description", "startDate", "endDate", "primaryEmployeeId", "additionalEmployeeIds", "documents"];
     parameters.sort((a: any, b: any) => {
       const ai = formOrder.indexOf(a?.name);
       const bi = formOrder.indexOf(b?.name);
@@ -1072,13 +1117,14 @@ async function generateSwagger() {
     "POST /task/admin/users/tasks": { method: "post", code: 200, description: "Tasks assigned to the selected employee that cover the selected calendar date, using cursor pagination. No status, search or date-range filters.", example: { status: 1, message: "Employee tasks fetched successfully", data: [{ dateKey: "2026-12-05", tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/tasks": { method: "post", code: 200, description: "Task created with its primary and additional employee assignments.", example: { status: 1, message: "Task created and assigned successfully", data: [{ task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.jpg", mimeType: "image/jpeg", size: 245000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "Upcoming", isActive: true }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Upcoming", isActive: true }] }] } },
     "GET /task/admin/tasks": { method: "get", code: 200, description: "Admin task list for the selected calendar date, with active employee counts, admin-approved completion counts and cursor pagination.", example: { status: 1, message: "Tasks fetched successfully", data: [{ dateKey: "2026-12-05", tasks: [], pagination: { limit: 20, nextCursor: null, hasNextPage: false } }] } },
-    "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Complete task data for the admin detail/edit page, including primaryEmployee and additionalEmployees with one employeeId/name pair per person, all assignment statuses, historical transfers, documents and status counts.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: "2026-12-04T00:00:00.000Z", endDate: "2026-12-12T00:00:00.000Z", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.pdf", mimeType: "application/pdf", size: 96000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }], createdByUser: { _id: "64f000000000000000000005", name: "Admin User", role: "Admin" }, assignmentConfig: { primaryEmployee: { employeeId: "64f000000000000000000001", name: "Arun Kumar" }, additionalEmployees: [{ employeeId: "64f000000000000000000002", name: "Karthi S" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "In Progress", isActive: true, employee: { _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", userRole: "Volunteer" } }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Completed", isActive: true, employee: { _id: "64f000000000000000000002", name: "Karthi S", employeeCode: "TVK003", userRole: "Volunteer" } }], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
-    "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "Updates task fields and, when primaryEmployeeId is supplied, replaces the complete employee roster. Retained and new employees return to the assigned state (Upcoming or In Progress); removed employees are retained as Reassigned history and receive neutral in-app transfer notifications. Previous submissions remain in submission history, while the retained assignment's latest submission pointer is cleared for the new assignment cycle.", example: { status: 1, message: "Task updated successfully", data: [{ _id: "64f000000000000000000010", title: "Updated task title", description: "Updated description.", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [], assignmentUpdate: { assignments: [], reassignedEmployees: [], newAssignments: [], notificationsCreated: 1 } }] } },
-    "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission versions for the selected assignment, oldest first.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 1, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    "GET /task/admin/tasks/{taskId}": { method: "get", code: 200, description: "Complete task data for the admin detail/edit page, including the current active primary/additional employees, their current statuses, documents and status counts. Removed employees are not returned to the admin roster.", example: { status: 1, message: "Task details fetched successfully", data: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: "2026-12-04T00:00:00.000Z", endDate: "2026-12-12T00:00:00.000Z", startDateKey: "2026-12-04", endDateKey: "2026-12-12", documents: [{ _id: "64f000000000000000000040", originalName: "site-photo.pdf", mimeType: "application/pdf", size: 96000, previewUrl: "https://your-domain.com/backend/task/documents/64f000000000000000000040" }], createdByUser: { _id: "64f000000000000000000005", name: "Admin User", role: "Admin" }, assignmentConfig: { primaryEmployee: { employeeId: "64f000000000000000000001", name: "Arun Kumar" }, additionalEmployees: [{ employeeId: "64f000000000000000000002", name: "Karthi S" }] }, assignments: [{ _id: "64f000000000000000000020", employeeId: "64f000000000000000000001", assignmentType: "Primary", status: "In Progress", isActive: true, employee: { _id: "64f000000000000000000001", name: "Arun Kumar", employeeCode: "TVK001", userRole: "Volunteer" } }, { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", assignmentType: "Additional", status: "Completed", isActive: true, employee: { _id: "64f000000000000000000002", name: "Karthi S", employeeCode: "TVK003", userRole: "Volunteer" } }], employeeCount: 2, completedCount: 1, statusCounts: { Upcoming: 0, "In Progress": 1, Submitted: 0, Rejected: 0, Completed: 1 } }] } },
+    "PUT /task/admin/tasks/{taskId}": { method: "put", code: 200, description: "click_action=edit is allowed only while the task start date is in the future; it updates task title, description, task dates and original task documents without changing the employee roster. Once the task start date is reached, Edit is rejected. click_action=reassign requires reassign_assignment_id and the final primaryEmployeeId/additionalEmployeeIds roster. Optional assignedStartDate and assignedEndDate must be sent together and change only the selected employee's assignment date range (and any newly added replacement assignment dates), never the parent task dates or non-selected employee dates. Retaining the selected employee keeps the same assignment ID and latestSubmissionId, records a Reassigned lifecycle event, and preserves all submission versions. Removing the selected employee records Transferred and deactivates only that assignment. New employees receive new assignments. Non-selected employee assignments remain unchanged.", example: { status: 1, message: "Task reassignment processed successfully", data: [{ taskId: "64f000000000000000000010", selectedAssignment: { _id: "64f000000000000000000021", employeeId: "64f000000000000000000002", status: "Reassigned", isActive: true, latestSubmissionId: "64f000000000000000000031" }, selectedEmployeeStatus: "Reassigned", sameAssignmentIdRetained: true, assignments: [], newAssignments: [], notificationsCreated: 0 }] } },
+    "GET /task/admin/assignments/{assignmentId}/submissions": { method: "get", code: 200, description: "Latest submission only for the selected active assignment. Employee-side submission history remains separately available to the employee.", example: { status: 1, message: "Latest submission fetched successfully", data: [{ submissions: [{ _id: "64f000000000000000000030", assignmentId: "64f000000000000000000020", version: 2, completionDescription: "Work completed.", documents: [], status: "Approved", reviewedBy: "64f000000000000000000002", reviewedAt: "2026-12-04T09:00:00.000Z" }], pagination: { limit: 1, nextCursor: null, hasNextPage: false } }] } },
     "POST /task/admin/assignments/{assignmentId}/review": { method: "post", code: 200, description: "The latest submission can be approved or rejected. Rejection requires rejectionReason. Task reassignment is handled by PUT /task/admin/tasks/{taskId}.", example: { status: 1, message: "Task approved and completed successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "Completed", isActive: true }, submission: { _id: "64f000000000000000000030", status: "Approved" } }] } },
-    "GET /task/user/tasks": { method: "get", code: 200, description: "Tasks assigned to the authenticated employee that cover the selected calendar date, using cursor pagination. Only dateKey, limit and cursor are supported; status, search, fromDate and toDate are not accepted.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ dateKey: "2026-12-07", tasks: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
-    "GET /task/user/tasks/{assignmentId}": { method: "get", code: 200, description: "Task assignment details. Reassigned records return a history summary without original task description or documents.", example: { status: 1, message: "Task details fetched successfully", data: [{ assignment: { _id: "64f000000000000000000020", status: "In Progress", isActive: true }, task: { _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", documents: [] }, canSubmit: true, isHistory: false, reassignmentMessage: null, latestSubmission: null }] } },
-    "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission history for the authenticated user's own assignment.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    "GET /task/user/tasks": { method: "get", code: 200, description: "Tasks for the selected calendar date, including active assignments and transferred assignments retained as read-only cards for the former assignee. Transferred cards are visible only to their former owner.", example: { status: 1, message: "Your tasks fetched successfully", data: [{ tasks: [{ assignmentId: "64f000000000000000000021", taskId: "64f000000000000000000010", status: "Transferred", isActive: false, isHistory: true, canSubmit: false, title: "Electricity Problem", description: "Inspect the electricity connection." }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    "GET /task/user/tasks/{assignmentId}": { method: "get", code: 200, description: "Task details for the assignment owner. Transferred assignments remain readable as historical task details, including task description and original task documents, but cannot be submitted.", example: { status: 1, message: "Task details fetched successfully", data: [{ assignment: { _id: "64f000000000000000000021", status: "Transferred", isActive: false }, task: { _id: "64f000000000000000000010", title: "Electricity Problem", description: "Inspect the electricity connection.", startDateKey: "2026-12-08", documents: [] }, canSubmit: false, isHistory: true, reassignmentMessage: "The task is transferred; you cannot continue or submit this task anymore.", latestSubmission: null }] } },
+    "GET /task/user/tasks/{assignmentId}/history": { method: "get", code: 200, description: "Complete lifecycle timeline for one employee's assignment. Returns task title, assigned date, description and status events newest first. Event timestamps are Unix milliseconds. The assignment owner can view this timeline after transfer.", example: { status: 1, message: "Task history fetched successfully", data: [{ taskId: "64f000000000000000000010", assignmentId: "64f000000000000000000021", taskTitle: "Electricity Problem", assignedDate: "2026-12-08", description: "Inspect the electricity connection.", history: [{ status: "Transferred", timestamp: 1796803200000 }, { status: "Reassigned", timestamp: 1796716800000 }, { status: "Rejected", timestamp: 1796630400000 }, { status: "Submitted", timestamp: 1796544000000 }, { status: "Assigned", timestamp: 1796457600000 }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    "GET /task/user/tasks/{assignmentId}/submissions": { method: "get", code: 200, description: "Cursor-paginated submission versions and proof documents for the authenticated employee's own assignment, including transferred assignments. This endpoint returns the employee's full submission-version history; it is separate from the lifecycle history endpoint.", example: { status: 1, message: "Submission history fetched successfully", data: [{ submissions: [], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "GET /task/user/notifications": { method: "get", code: 200, description: "Paginated task notifications and unread count.", example: { status: 1, message: "Task notifications fetched successfully", data: [{ notifications: [{ _id: "64f000000000000000000050", taskId: "64f000000000000000000010", assignmentId: "64f000000000000000000020", type: "TASK_TRANSFERRED", title: "Task transferred", message: "The task is transferred; you cannot continue or submit this task anymore.", isRead: false, readAt: null }], unreadCount: 1, pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
     "PUT /task/user/notifications/{notificationId}/read": { method: "put", code: 200, description: "Notification marked as read.", example: { status: 1, message: "Task notification marked as read", data: [{ _id: "64f000000000000000000050", isRead: true, readAt: "2026-12-04T09:00:00.000Z" }] } },
   };
@@ -1128,7 +1174,7 @@ async function generateSwagger() {
     calendarDayDetails.summary = "Get assigned tasks and personal notes for one selected date";
     calendarDayDetails.responses ||= {};
     calendarDayDetails.responses["200"] = {
-      description: "Returns both lists for the selected date. Transferred task history is summary-only and cannot be submitted.",
+      description: "Returns both lists for the selected date. Transferred task assignments remain visible to their former owner as read-only items and cannot be submitted.",
       schema: {
         type: "object",
         example: {
@@ -1229,15 +1275,16 @@ async function generateSwagger() {
       },
     ];
     taskUserCalendarList.summary = "List the authenticated user’s tasks for one selected calendar date";
-    taskUserCalendarList.description = "Returns tasks assigned to the authenticated employee whose assignment period covers dateKey. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported.";
+    taskUserCalendarList.description = "Returns tasks assigned to the authenticated employee whose assignment period covers dateKey, including transferred assignments as read-only cards for their former owner. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported.";
     taskUserCalendarList.responses ||= {};
     taskUserCalendarList.responses["400"] ||= {
       description: "dateKey is missing/invalid or an unsupported query parameter was supplied.",
     };
   }
   ensureQueryParameter("/task/user/notifications", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
+  ensureQueryParameter("/task/user/tasks/{assignmentId}/history", "get", "limit", "Number of lifecycle events per page; defaults to 10 and is capped at 100.");
+  ensureQueryParameter("/task/user/tasks/{assignmentId}/history", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
   ensureQueryParameter("/task/user/tasks/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
-  ensureQueryParameter("/task/admin/assignments/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
 
   // Media/document preview endpoints stream the binary body; they do not return JSON.
   const binaryResponses = [

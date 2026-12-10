@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { NoteModel } from "../model/note.schema.js";
 import { TaskAssignmentModel } from "../model/taskAssignment.schema.js";
-import { getMonthDateKeys, isValidDateKey } from "../helper/istDate.js";
+import { getIstDateKey, getMonthDateKeys, isValidDateKey } from "../helper/istDate.js";
 
 const success = (message: string, data: any = []): any => ({
   status: 1,
@@ -55,7 +55,7 @@ const buildAssignmentDateRangePipeline = (
         employeeId: employeeObjectId,
         $or: [
           { isActive: true },
-          { isActive: false, status: "Reassigned" },
+          { isActive: false, status: { $in: ["Reassigned", "Transferred"] } },
         ],
       },
     },
@@ -106,7 +106,9 @@ const buildAssignmentDateRangePipeline = (
 const sanitizeCalendarTask = (row: any) => {
   const assignment = row.assignment || {};
   const task = row.task || {};
-  const isHistory = assignment.isActive === false && assignment.status === "Reassigned";
+  const isHistory = assignment.isActive === false && ["Reassigned", "Transferred"].includes(assignment.status);
+  const assignmentStartDateKey = task.startDateKey || "";
+  const assignmentHasStarted = Boolean(assignmentStartDateKey) && assignmentStartDateKey <= getIstDateKey();
 
   const result: any = {
     assignmentId: assignment._id,
@@ -115,7 +117,7 @@ const sanitizeCalendarTask = (row: any) => {
     isActive: assignment.isActive === true,
     isHistory,
     canSubmit:
-      !isHistory && ["In Progress", "Rejected"].includes(assignment.status),
+      !isHistory && assignmentHasStarted && ["In Progress", "Rejected", "Reassigned"].includes(assignment.status),
     assignedAt: assignment.assignedAt || null,
     taskId: task._id,
     title: task.title,

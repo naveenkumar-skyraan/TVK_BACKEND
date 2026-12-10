@@ -134,6 +134,16 @@ export class TaskController {
     return res.status(result.status ? 200 : 400).json(result);
   };
 
+  listAssignmentHistory: RequestHandler = async (req, res) => {
+    const result = await this.taskService.listAssignmentHistory(
+      req.params.assignmentId,
+      req.user!.id,
+      req.query.cursor ? String(req.query.cursor) : undefined,
+      req.query.limit,
+    );
+    return res.status(result.status ? 200 : 404).json(result);
+  };
+
   listAssignmentSubmissions: RequestHandler = async (req, res) => {
     const isAdmin = req.user?.role === "Admin";
     const result = await this.taskService.listAssignmentSubmissions(

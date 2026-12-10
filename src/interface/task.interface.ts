@@ -6,7 +6,8 @@ export type TaskAssignmentStatus =
   | "Submitted"
   | "Rejected"
   | "Completed"
-  | "Reassigned";
+  | "Reassigned"
+  | "Transferred";
 
 export type TaskSubmissionStatus = "Submitted" | "Approved" | "Rejected" | "Revision Requested";
 export type TaskAssignmentType = "Primary" | "Additional";
@@ -45,7 +46,7 @@ export interface ITaskAssignment {
   assignedEndDate?: Date;
   assignedStartDateKey?: string;
   assignedEndDateKey?: string;
-  statusBeforeReassignment?: Exclude<TaskAssignmentStatus, "Reassigned">;
+  statusBeforeReassignment?: Exclude<TaskAssignmentStatus, "Reassigned" | "Transferred">;
   reassignedAt?: Date;
   reassignedBy?: Types.ObjectId;
   reassignmentMessage?: string;
@@ -64,4 +65,17 @@ export interface ITaskSubmission {
   reviewedBy?: Types.ObjectId;
   reviewedAt?: Date;
   submittedAt: Date;
+}
+
+
+export interface ITaskAssignmentHistory {
+  taskId: Types.ObjectId;
+  assignmentId: Types.ObjectId;
+  employeeId: Types.ObjectId;
+  status: "Assigned" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed";
+  timestamp: Date;
+  reason?: string;
+  performedBy?: Types.ObjectId;
+  sourceId?: Types.ObjectId;
+  eventKey: string;
 }

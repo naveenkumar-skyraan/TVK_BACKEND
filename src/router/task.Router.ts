@@ -106,16 +106,19 @@ taskRouter.get(
 taskRouter.put(
   "/admin/tasks/:taskId",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Update task details and, when supplied, replace the primary/additional employee roster' */
+  /* #swagger.summary = 'Edit task details or reassign one selected employee' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.consumes = ['multipart/form-data'] */
   /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
+  /* #swagger.parameters['click_action'] = { in: 'formData', type: 'string', required: true, enum: ['edit', 'reassign'], default: 'edit' } */
+  /* #swagger.parameters['reassign_assignment_id'] = { in: 'formData', type: 'string', required: false, default: 'COPY_SELECTED_ASSIGNMENT_ID', description: 'Required only when click_action is reassign. Identifies the one employee assignment being changed.' } */
+  /* #swagger.parameters['reassign_reason'] = { in: 'formData', type: 'string', required: false, description: 'Optional and nullable. Accepted only when click_action is reassign.' } */
   /* #swagger.parameters['title'] = { in: 'formData', type: 'string', required: false, default: 'Updated task title' } */
   /* #swagger.parameters['description'] = { in: 'formData', type: 'string', required: false, default: 'Inspect the repaired road again.' } */
   /* #swagger.parameters['startDate'] = { in: 'formData', type: 'string', required: false, default: '2026-12-04' } */
   /* #swagger.parameters['endDate'] = { in: 'formData', type: 'string', required: false, default: '2026-12-12' } */
-  /* #swagger.parameters['primaryEmployeeId'] = { in: 'formData', type: 'string', required: false, default: '64f000000000000000000001', description: 'When supplied, this employee becomes the required Primary assignee and the submitted additionalEmployeeIds list becomes the complete Additional roster.' } */
-  /* #swagger.parameters['additionalEmployeeIds'] = { in: 'formData', type: 'string', required: false, default: '["64f000000000000000000002"]', description: 'Optional JSON array of Additional employee IDs. Send [] to keep only the Primary employee. Do not send this field without primaryEmployeeId.' } */
+  /* #swagger.parameters['primaryEmployeeId'] = { in: 'formData', type: 'string', required: false, default: '64f000000000000000000001', description: 'For reassign, send the final Primary employee. Replacing a selected Primary requires a new employee ID; all non-selected employees retain their roles.' } */
+  /* #swagger.parameters['additionalEmployeeIds'] = { in: 'formData', type: 'string', required: false, default: '["64f000000000000000000002"]', description: 'For edit, send the unchanged existing Additional roster when sending primaryEmployeeId. For reassign, send the complete final Additional roster; send [] when none remain.' } */
   /* #swagger.parameters['documents'] = { in: 'formData', type: 'file', required: false, description: 'Upload additional original task documents. Repeat this field for each PDF, JPEG or PNG file. Existing documents are retained.' } */
   authClass.authMiddelware,
   requireTaskAdmin,
@@ -126,8 +129,7 @@ taskRouter.put(
 taskRouter.get(
   "/admin/assignments/:assignmentId/submissions",
   /* #swagger.tags = ['Task Admin'] */
-  /* #swagger.summary = 'Get submission versions for an assignment using cursor pagination' */
-  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
+  /* #swagger.summary = 'Get the latest submission for a currently assigned employee' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
   authClass.authMiddelware,
@@ -153,7 +155,7 @@ taskRouter.get(
   "/user/tasks",
   /* #swagger.tags = ['Task User'] */
   /* #swagger.summary = 'List the authenticated user’s tasks for one selected calendar date' */
-  /* #swagger.description = 'Returns tasks assigned to the authenticated employee whose assignment period covers dateKey. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported.' */
+  /* #swagger.description = 'Returns tasks assigned to the authenticated employee whose assignment period covers dateKey. Transferred assignments remain visible to their former owner as read-only task cards. This is a calendar-based list, not a date-range feed. Only dateKey, limit and cursor are accepted. status, search, fromDate and toDate are not supported.' */
   /* #swagger.parameters['dateKey'] = { in: 'query', required: true, type: 'string', example: '2026-12-07', description: 'Required selected calendar date in IST (YYYY-MM-DD). No default date is applied.' } */
   /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', example: 10, description: 'Number of tasks per page; defaults to 10 and is capped at 100.' } */
   /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', example: '', description: 'Opaque cursor from pagination.nextCursor. Omit on the first request.' } */
@@ -176,6 +178,20 @@ taskRouter.get(
   taskController.getEmployeeTask
 );
 
+taskRouter.get(
+  "/user/tasks/:assignmentId/history",
+  /* #swagger.tags = ['Task User'] */
+  /* #swagger.summary = 'Get the complete lifecycle history for one assigned task' */
+  /* #swagger.description = 'Returns task title, assigned date, description and the lifecycle events for this employee assignment, ordered newest first to match the timeline design. Events include Assigned, Submitted, Rejected, Reassigned, Transferred and Completed. Event timestamps are Unix milliseconds. The authenticated owner can view the history even after the assignment is transferred.' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
+  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', default: 10 } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string' } */
+  authClass.authMiddelware,
+  requireTaskEmployee,
+  taskController.listAssignmentHistory
+);
+
 taskRouter.post(
   "/user/tasks/:assignmentId/submissions",
   /* #swagger.tags = ['Task User'] */
@@ -195,7 +211,8 @@ taskRouter.post(
 taskRouter.get(
   "/user/tasks/:assignmentId/submissions",
   /* #swagger.tags = ['Task User'] */
-  /* #swagger.summary = 'Get submission history for the authenticated user task using cursor pagination' */
+  /* #swagger.summary = 'Get all submission versions for the authenticated employee task using cursor pagination' */
+  /* #swagger.description = 'Returns all submission versions and proof documents for the authenticated employee-owned assignment, including after transfer. This is separate from the task lifecycle history endpoint.' */
   /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', default: '' } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['assignmentId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000020' } */
