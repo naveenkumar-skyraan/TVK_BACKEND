@@ -2216,7 +2216,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List one selected employee’s tasks for a calendar date",
+        "summary": "List one selected employee\u2019s tasks for a calendar date",
         "parameters": [
           {
             "name": "body",
@@ -2937,7 +2937,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List the authenticated user’s tasks for one selected calendar date",
+        "summary": "List the authenticated user\u2019s tasks for one selected calendar date",
         "parameters": [
           {
             "name": "dateKey",
@@ -4612,7 +4612,7 @@
         "tags": [
           "Tracking Admin"
         ],
-        "summary": "Get one employee day tracking sessions, trips, visits, spots and tracking health",
+        "summary": "Get an employee tracking day summary, current status and timeline cards",
         "parameters": [
           {
             "name": "body",
@@ -4642,55 +4642,88 @@
           },
           "503": {
             "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/attendance/admin/tracking/route-points": {
-      "post": {
-        "tags": [
-          "Tracking Admin"
-        ],
-        "summary": "Get cursor-paginated GPS route points for a tracking session or one trip",
-        "parameters": [
-          {
-            "name": "body",
-            "in": "body",
-            "required": true,
+          },
+          "200": {
+            "description": "Employee tracking day history with current status, summary and chronological cards.",
             "schema": {
               "type": "object",
-              "properties": {
-                "trackingSessionId": {
-                  "type": "string",
-                  "example": "64f000000000000000000001"
-                },
-                "tripId": {
-                  "type": "string",
-                  "example": "trip-001"
-                },
-                "limit": {
-                  "type": "number",
-                  "example": 500
-                },
-                "cursor": {}
+              "example": {
+                "status": 1,
+                "data": {
+                  "date": "2026-12-11",
+                  "currentStatus": {
+                    "state": "at_visit",
+                    "since": 1796966100000,
+                    "lastSeenAt": 1796966460000,
+                    "latitude": 11.052,
+                    "longitude": 77.012,
+                    "address": "14 Gandhi Road, Peelamedu"
+                  },
+                  "summary": {
+                    "totalTrackedMinutes": 115,
+                    "totalVisitMinutes": 75,
+                    "totalTravelMinutes": 40,
+                    "totalDistanceMeters": 12400.5,
+                    "visitCount": 2,
+                    "tripCount": 1
+                  },
+                  "cards": [
+                    {
+                      "cardId": "card-001",
+                      "cardType": "clock_in",
+                      "title": "Clocked In",
+                      "occurredAt": 1796959800000,
+                      "latitude": 11.039,
+                      "longitude": 76.9977,
+                      "address": "Main Office, Coimbatore"
+                    },
+                    {
+                      "cardId": "card-002",
+                      "cardType": "trip",
+                      "tripId": "trip_1796959800000",
+                      "title": "Main Office \u2192 House 1",
+                      "startTime": 1796959800000,
+                      "endTime": 1796962200000,
+                      "durationMinutes": 40,
+                      "distanceMeters": 12400.5,
+                      "isOngoing": false,
+                      "routePoints": [
+                        {
+                          "lat": 11.039,
+                          "lng": 76.9977
+                        },
+                        {
+                          "lat": 11.0412,
+                          "lng": 77.0015
+                        },
+                        {
+                          "lat": 11.0468,
+                          "lng": 77.0079
+                        },
+                        {
+                          "lat": 11.052,
+                          "lng": 77.012
+                        }
+                      ]
+                    },
+                    {
+                      "cardId": "card-003",
+                      "cardType": "visit",
+                      "visitId": "visit_1796966100000",
+                      "title": "Currently Here",
+                      "arrivalTime": 1796966100000,
+                      "departureTime": null,
+                      "durationMinutes": 6,
+                      "latitude": 11.052,
+                      "longitude": 77.012,
+                      "address": "14 Gandhi Road, Peelamedu",
+                      "lastHeartbeatAt": 1796966460000,
+                      "isOngoing": true
+                    }
+                  ]
+                }
               }
             }
-          }
-        ],
-        "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
           }
         },
         "security": [

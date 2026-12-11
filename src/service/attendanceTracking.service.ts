@@ -56,51 +56,45 @@ const toLocationResponse = (location: any) => {
   };
 };
 
-const pairEvents = (
-  events: any[],
-  eventType: "trip" | "visit",
-  idField: "tripId" | "visitId",
-  startAction: "start" | "arrive",
-  endAction: "end" | "depart"
-) => {
-  const grouped = new Map<string, { start?: any; end?: any }>();
-  for (const event of events) {
-    if (String(event.eventType || "").toLowerCase() !== eventType || !event[idField]) continue;
-    const id = String(event[idField]);
-    const current = grouped.get(id) || {};
-    if (event.action === startAction && (!current.start || event.occurredAt < current.start.occurredAt)) current.start = event;
-    if (event.action === endAction && (!current.end || event.occurredAt > current.end.occurredAt)) current.end = event;
-    grouped.set(id, current);
-  }
+const toRouteCoordinate = (location: any) => {
+  const coordinates = toLocationResponse(location);
+  return coordinates
+    ? { lat: coordinates.latitude, lng: coordinates.longitude }
+    : null;
+};
 
-  return [...grouped.entries()]
-    .map(([id, pair]) => {
-      const start = pair.start;
-      const end = pair.end;
-      if (eventType === "trip") {
-        return {
-          tripId: id,
-          startedAt: start?.occurredAt ?? null,
-          endedAt: end?.occurredAt ?? null,
-          status: end ? "COMPLETED" : start ? "IN_PROGRESS" : "INCOMPLETE",
-          durationMilliseconds: start && end ? Math.max(0, end.occurredAt - start.occurredAt) : null,
-          startLocation: toLocationResponse(start?.location),
-          endLocation: toLocationResponse(end?.location),
-        };
-      }
-      const event = start || end;
-      return {
-        visitId: id,
-        placeId: event?.placeId || null,
-        placeName: event?.placeName || null,
-        arrivedAt: start?.occurredAt ?? null,
-        departedAt: end?.occurredAt ?? null,
-        status: end ? "COMPLETED" : start ? "PRESENT" : "INCOMPLETE",
-        durationMilliseconds: start && end ? Math.max(0, end.occurredAt - start.occurredAt) : null,
-        location: toLocationResponse(start?.location || end?.location),
-      };
-    })
-    .sort((a: any, b: any) => Number(a.startedAt ?? a.arrivedAt ?? 0) - Number(b.startedAt ?? b.arrivedAt ?? 0));
+const roundToOneDecimal = (value: number) => Math.round(value * 10) / 10;
+
+const haversineMeters = (first: { lat: number; lng: number }, second: { lat: number; lng: number }) => {
+  const earthRadiusMeters = 6_371_000;
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = toRadians(second.lat - first.lat);
+  const longitudeDelta = toRadians(second.lng - first.lng);
+  const firstLatitude = toRadians(first.lat);
+  const secondLatitude = toRadians(second.lat);
+  const value = Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(firstLatitude) * Math.cos(secondLatitude) * Math.sin(longitudeDelta / 2) ** 2;
+  return 2 * earthRadiusMeters * Math.asin(Math.sqrt(Math.min(1, value)));
+};
+
+const routeDistanceMeters = (points: Array<{ lat: number; lng: number }>) => {
+  let distance = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    distance += haversineMeters(points[index - 1], points[index]);
+  }
+  return roundToOneDecimal(distance);
+};
+
+const durationInMinutes = (startAt: number | null, endAt: number | null) => {
+  if (startAt === null || endAt === null) return 0;
+  return Math.floor(Math.max(0, endAt - startAt) / 60_000);
+};
+
+const maxTimestamp = (...values: Array<number | null | undefined>) => {
+  const validValues = values
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  return validValues.length ? Math.max(...validValues) : null;
 };
 
 export class AttendanceTrackingService {
@@ -512,135 +506,335 @@ export class AttendanceTrackingService {
       const dateKey = String(dateKeyInput || "");
       if (!isValidDateKey(dateKey)) return fail("Provide a valid dateKey in YYYY-MM-DD format");
 
+      const employeeObjectId = new mongoose.Types.ObjectId(employeeIdInput);
       const employee: any = await UserSchema.findOne({
-        _id: new mongoose.Types.ObjectId(employeeIdInput),
+        _id: employeeObjectId,
         role: "User",
         s_delete: { $ne: 1 },
       }).select("_id name employeeCode image").lean();
       if (!employee) return fail("Active employee was not found", 404);
 
-      const sessions: any[] = await AttendanceTrackingSessionModel.find({
-        employeeId: employee._id,
-        attendanceDateKey: dateKey,
-      }).sort({ startedAt: 1 }).lean();
-
-      if (!sessions.length) {
-        return ok("No location tracking history found for this employee and date", {
-          employee: {
-            employeeId: String(employee._id),
-            name: employee.name,
-            employeeCode: employee.employeeCode || null,
-            image: employee.image || null,
-          },
-          dateKey,
-          trackingSessions: [],
-          timeline: [],
-          trips: [],
-          visits: [],
-          spots: [],
-          events: [],
-        });
-      }
-
-      const sessionIds = sessions.map((session) => session._id);
-      const [events, eventSummaries, pointSummaries] = await Promise.all([
-        AttendanceTrackingEventModel.find({ trackingSessionId: { $in: sessionIds }, eventType: { $ne: "HEARTBEAT" } })
-          .sort({ occurredAt: 1, _id: 1 }).lean(),
-        AttendanceTrackingEventModel.aggregate([
-          { $match: { trackingSessionId: { $in: sessionIds } } },
-          {
-            $group: {
-              _id: "$trackingSessionId",
-              eventCount: { $sum: 1 },
-              heartbeatCount: { $sum: { $cond: [{ $eq: ["$eventType", "HEARTBEAT"] }, 1, 0] } },
-              lastHeartbeatAt: {
-                $max: { $cond: [{ $eq: ["$eventType", "HEARTBEAT"] }, "$occurredAt", null] },
-              },
-            },
-          },
-        ]),
-        AttendanceLocationPointModel.aggregate([
-          { $match: { trackingSessionId: { $in: sessionIds } } },
-          { $group: { _id: "$trackingSessionId", pointCount: { $sum: 1 } } },
-        ]),
+      const [attendance, sessions]: [any, any[]] = await Promise.all([
+        AttendanceModel.findOne({ employeeId: employeeObjectId, dateKey })
+          .select("sessions currentStatus")
+          .lean(),
+        AttendanceTrackingSessionModel.find({
+          employeeId: employee._id,
+          attendanceDateKey: dateKey,
+        }).sort({ startedAt: 1 }).lean(),
       ]);
 
-      const eventRows = events.map((event: any) => ({
-        eventId: event.eventId,
-        trackingSessionId: String(event.trackingSessionId),
-        eventType: event.eventType.toLowerCase(),
-        action: event.action.toLowerCase(),
-        occurredAt: event.occurredAt,
-        location: toLocationResponse(event.location),
-        tripId: event.tripId || null,
-        visitId: event.visitId || null,
-        placeId: event.placeId || null,
-        placeName: event.placeName || null,
-        label: event.label || null,
-      }));
+      const sessionIds = sessions.map((session: any) => session._id);
+      const [events, locationPoints]: [any[], any[]] = await Promise.all([
+        sessionIds.length
+          ? AttendanceTrackingEventModel.find({ trackingSessionId: { $in: sessionIds } })
+              .sort({ occurredAt: 1, _id: 1 }).lean()
+          : Promise.resolve([]),
+        sessionIds.length
+          ? AttendanceLocationPointModel.find({ trackingSessionId: { $in: sessionIds } })
+              .sort({ capturedAt: 1, _id: 1 }).lean()
+          : Promise.resolve([]),
+      ]);
 
-      const eventSummaryMap = new Map<string, { eventCount: number; heartbeatCount: number; lastHeartbeatAt: number | null }>(
-        eventSummaries.map((item: any) => [
-          String(item._id),
-          {
-            eventCount: Number(item.eventCount || 0),
-            heartbeatCount: Number(item.heartbeatCount || 0),
-            lastHeartbeatAt: item.lastHeartbeatAt ?? null,
-          },
-        ] as [string, { eventCount: number; heartbeatCount: number; lastHeartbeatAt: number | null }])
+      const sessionById = new Map<string, any>(
+        sessions.map((session: any) => [String(session._id), session] as [string, any])
       );
-      const pointCountMap = new Map<string, number>(
-        pointSummaries.map((item: any) => [String(item._id), Number(item.pointCount || 0)] as [string, number])
-      );
+      const eventsBySession = new Map<string, any[]>();
+      const pointsBySession = new Map<string, any[]>();
+      for (const event of events) {
+        const key = String(event.trackingSessionId);
+        const rows = eventsBySession.get(key) || [];
+        rows.push(event);
+        eventsBySession.set(key, rows);
+      }
+      for (const point of locationPoints) {
+        const key = String(point.trackingSessionId);
+        const rows = pointsBySession.get(key) || [];
+        rows.push(point);
+        pointsBySession.set(key, rows);
+      }
 
-      const trackingSessions = sessions.map((session: any) => {
-        const eventSummary = eventSummaryMap.get(String(session._id)) || {
-          eventCount: 0,
-          heartbeatCount: 0,
-          lastHeartbeatAt: null,
-        };
+      const lastSeenBySession = new Map<string, number>();
+      for (const session of sessions) {
+        const sessionId = String(session._id);
+        const sessionEvents = eventsBySession.get(sessionId) || [];
+        const sessionPoints = pointsBySession.get(sessionId) || [];
+        const heartbeatAt = maxTimestamp(
+          ...sessionEvents
+            .filter((event: any) => String(event.eventType).toUpperCase() === "HEARTBEAT")
+            .map((event: any) => Number(event.occurredAt))
+        );
+        const lastPointAt = maxTimestamp(...sessionPoints.map((point: any) => Number(point.capturedAt)));
+        const lastEventAt = maxTimestamp(...sessionEvents.map((event: any) => Number(event.occurredAt)));
+        const lastSeenAt = maxTimestamp(
+          heartbeatAt,
+          lastPointAt,
+          lastEventAt,
+          session.lastPointAt,
+          session.lastEventAt,
+        );
+        if (lastSeenAt !== null) lastSeenBySession.set(sessionId, lastSeenAt);
+      }
+
+      const pairTrackingEvents = (
+        eventType: "TRIP" | "VISIT",
+        idField: "tripId" | "visitId",
+        startAction: "START" | "ARRIVE",
+        endAction: "END" | "DEPART",
+      ) => {
+        const groups = new Map<string, { id: string; sessionId: string; start?: any; end?: any }>();
+        for (const event of events) {
+          if (String(event.eventType).toUpperCase() !== eventType || !event[idField]) continue;
+          const sessionId = String(event.trackingSessionId);
+          const id = String(event[idField]);
+          const key = `${sessionId}:${id}`;
+          const group = groups.get(key) || { id, sessionId };
+          const action = String(event.action).toUpperCase();
+          if (action === startAction && (!group.start || Number(event.occurredAt) < Number(group.start.occurredAt))) {
+            group.start = event;
+          }
+          if (action === endAction && (!group.end || Number(event.occurredAt) > Number(group.end.occurredAt))) {
+            group.end = event;
+          }
+          groups.set(key, group);
+        }
+        return [...groups.values()].filter((group) => Boolean(group.start));
+      };
+
+      const tripPairs = pairTrackingEvents("TRIP", "tripId", "START", "END");
+      const visitPairs = pairTrackingEvents("VISIT", "visitId", "ARRIVE", "DEPART");
+
+      const buildTripCard = (pair: any) => {
+        const session = sessionById.get(pair.sessionId);
+        const sessionIsActive = String(session?.status).toUpperCase() === "ACTIVE";
+        const startTime = Number(pair.start.occurredAt);
+        const explicitEndTime = pair.end ? Number(pair.end.occurredAt) : null;
+        const effectiveEndTime = explicitEndTime ?? (
+          sessionIsActive
+            ? lastSeenBySession.get(pair.sessionId) ?? startTime
+            : maxTimestamp(session?.endedAt, lastSeenBySession.get(pair.sessionId), startTime)
+        );
+        const isOngoing = !pair.end && sessionIsActive;
+
+        const tripLocationPoints = (pointsBySession.get(pair.sessionId) || [])
+          .filter((point: any) => Number(point.capturedAt) >= startTime &&
+            (effectiveEndTime === null || Number(point.capturedAt) <= effectiveEndTime))
+          .map((point: any) => ({
+            at: Number(point.capturedAt),
+            coordinate: toRouteCoordinate(point.location),
+          }))
+          .filter((item: any) => Boolean(item.coordinate));
+
+        const routeEntries: Array<{ at: number; coordinate: { lat: number; lng: number } }> = [];
+        const startCoordinate = toRouteCoordinate(pair.start.location);
+        const endCoordinate = toRouteCoordinate(pair.end?.location);
+        if (startCoordinate) routeEntries.push({ at: startTime, coordinate: startCoordinate });
+        routeEntries.push(...tripLocationPoints);
+        if (endCoordinate && effectiveEndTime !== null) {
+          routeEntries.push({ at: effectiveEndTime, coordinate: endCoordinate });
+        }
+        routeEntries.sort((a, b) => a.at - b.at);
+
+        const routePoints: Array<{ lat: number; lng: number }> = [];
+        for (const entry of routeEntries) {
+          const previous = routePoints[routePoints.length - 1];
+          if (!previous || previous.lat !== entry.coordinate.lat || previous.lng !== entry.coordinate.lng) {
+            routePoints.push(entry.coordinate);
+          }
+        }
+
+        const startLabel = pair.start.placeName || pair.start.label || "Start";
+        const endLabel = pair.end?.placeName || pair.end?.label || (isOngoing ? "Current Location" : "Destination");
+        const durationEnd = effectiveEndTime ?? startTime;
         return {
-          trackingSessionId: String(session._id),
-          attendanceDateKey: session.attendanceDateKey,
-          startedAt: session.startedAt,
-          endedAt: session.endedAt ?? null,
-          status: session.status.toLowerCase(),
-          endReason: session.endReason ? String(session.endReason).toLowerCase() : null,
-          pointCount: pointCountMap.get(String(session._id)) || 0,
-          eventCount: eventSummary.eventCount,
-          lastPointAt: session.lastPointAt ?? null,
-          lastEventAt: session.lastEventAt ?? null,
-          trackingHealth: {
-            heartbeatCount: eventSummary.heartbeatCount,
-            lastHeartbeatAt: eventSummary.lastHeartbeatAt,
-          },
+          cardId: `trip-${pair.id}`,
+          cardType: "trip",
+          tripId: pair.id,
+          title: `${startLabel} → ${endLabel}`,
+          startTime,
+          endTime: explicitEndTime ?? (sessionIsActive ? null : effectiveEndTime),
+          durationMinutes: durationInMinutes(startTime, durationEnd),
+          distanceMeters: routeDistanceMeters(routePoints),
+          isOngoing,
+          routePoints,
+          _sessionId: pair.sessionId,
         };
+      };
+
+      const buildVisitCard = (pair: any) => {
+        const session = sessionById.get(pair.sessionId);
+        const sessionIsActive = String(session?.status).toUpperCase() === "ACTIVE";
+        const arrivalTime = Number(pair.start.occurredAt);
+        const explicitDepartureTime = pair.end ? Number(pair.end.occurredAt) : null;
+        const effectiveEndTime = explicitDepartureTime ?? (
+          sessionIsActive
+            ? lastSeenBySession.get(pair.sessionId) ?? arrivalTime
+            : maxTimestamp(session?.endedAt, lastSeenBySession.get(pair.sessionId), arrivalTime)
+        );
+        const isOngoing = !pair.end && sessionIsActive;
+        const visitPoints = (pointsBySession.get(pair.sessionId) || [])
+          .filter((point: any) => Number(point.capturedAt) >= arrivalTime &&
+            (effectiveEndTime === null || Number(point.capturedAt) <= effectiveEndTime))
+          .sort((a: any, b: any) => Number(a.capturedAt) - Number(b.capturedAt));
+        const latestVisitPoint = visitPoints[visitPoints.length - 1];
+        const latestVisitEvent = (eventsBySession.get(pair.sessionId) || [])
+          .filter((event: any) => Number(event.occurredAt) >= arrivalTime &&
+            (effectiveEndTime === null || Number(event.occurredAt) <= effectiveEndTime) &&
+            (event.placeName || event.label || event.location))
+          .slice(-1)[0];
+        const location = latestVisitPoint?.location || latestVisitEvent?.location || pair.start.location;
+        const address = pair.start.placeName || pair.start.label ||
+          latestVisitEvent?.placeName || latestVisitEvent?.label || null;
+        const heartbeatTimes = (eventsBySession.get(pair.sessionId) || [])
+          .filter((event: any) => String(event.eventType).toUpperCase() === "HEARTBEAT" &&
+            Number(event.occurredAt) >= arrivalTime &&
+            (effectiveEndTime === null || Number(event.occurredAt) <= effectiveEndTime))
+          .map((event: any) => Number(event.occurredAt));
+        const lastHeartbeatAt = maxTimestamp(...heartbeatTimes);
+        const coordinates = toLocationResponse(location);
+
+        return {
+          cardId: `visit-${pair.id}`,
+          cardType: "visit",
+          visitId: pair.id,
+          title: isOngoing ? "Currently Here" : (address || "Visit"),
+          arrivalTime,
+          departureTime: explicitDepartureTime ?? (sessionIsActive ? null : effectiveEndTime),
+          durationMinutes: durationInMinutes(arrivalTime, effectiveEndTime ?? arrivalTime),
+          latitude: coordinates?.latitude ?? null,
+          longitude: coordinates?.longitude ?? null,
+          address,
+          lastHeartbeatAt,
+          isOngoing,
+          _sessionId: pair.sessionId,
+        };
+      };
+
+      const tripCards = tripPairs.map(buildTripCard);
+      const visitCards = visitPairs.map(buildVisitCard);
+
+      const clockInCards = (attendance?.sessions || [])
+        .filter((session: any) => Number(session.clockInAt) > 0)
+        .map((session: any) => ({
+          cardId: `clock-in-${session.clockInAt}`,
+          cardType: "clock_in",
+          title: "Clocked In",
+          occurredAt: Number(session.clockInAt),
+          latitude: session.clockInLocation?.latitude ?? null,
+          longitude: session.clockInLocation?.longitude ?? null,
+          address: session.clockInLocation?.address || null,
+        }));
+
+      const cards: any[] = [
+        ...clockInCards,
+        ...tripCards.map(({ _sessionId, ...card }) => card),
+        ...visitCards.map(({ _sessionId, ...card }) => card),
+      ].sort((first: any, second: any) => {
+        const firstAt = Number(first.occurredAt ?? first.startTime ?? first.arrivalTime ?? 0);
+        const secondAt = Number(second.occurredAt ?? second.startTime ?? second.arrivalTime ?? 0);
+        return firstAt - secondAt;
       });
 
-      const trips = pairEvents(eventRows, "trip", "tripId", "start", "end");
-      const visits = pairEvents(eventRows, "visit", "visitId", "arrive", "depart");
-      const spots = eventRows.filter((event: any) => event.eventType === "spot");
-      const timeline = [
-        ...trips.map((trip: any) => ({ type: "trip", timestamp: trip.startedAt, ...trip })),
-        ...visits.map((visit: any) => ({ type: "visit", timestamp: visit.arrivedAt, ...visit })),
-        ...spots.map((spot: any) => ({ type: "spot", timestamp: spot.occurredAt, ...spot })),
-      ].sort((a: any, b: any) => Number(a.timestamp || 0) - Number(b.timestamp || 0));
+      const totalVisitMinutes = visitCards.reduce((total, card) => total + card.durationMinutes, 0);
+      const totalTravelMinutes = tripCards.reduce((total, card) => total + card.durationMinutes, 0);
+      const totalTrackedMinutes = totalVisitMinutes + totalTravelMinutes;
 
-      return ok("Employee location tracking history fetched successfully", {
-        employee: {
-          employeeId: String(employee._id),
-          name: employee.name,
-          employeeCode: employee.employeeCode || null,
-          image: employee.image || null,
+      let totalDistanceMeters = 0;
+      if (tripCards.length) {
+        // Travel distance is the sum of the route geometry attached to trip cards.
+        totalDistanceMeters = tripCards.reduce((total, card) => total + card.distanceMeters, 0);
+      } else {
+        // Keep useful distance totals for days where GPS samples exist but no trip was marked.
+        for (const session of sessions) {
+          const sessionPoints = (pointsBySession.get(String(session._id)) || [])
+            .map((point: any) => toRouteCoordinate(point.location))
+            .filter((point: any) => Boolean(point));
+          totalDistanceMeters += routeDistanceMeters(sessionPoints);
+        }
+      }
+      totalDistanceMeters = roundToOneDecimal(totalDistanceMeters);
+
+      const activeSessions = sessions.filter((session: any) => String(session.status).toUpperCase() === "ACTIVE");
+      const activeSession = activeSessions[activeSessions.length - 1] || null;
+      const activeSessionId = activeSession ? String(activeSession._id) : null;
+      const activeTrip = activeSessionId
+        ? tripCards.filter((card) => card._sessionId === activeSessionId && card.isOngoing)
+            .sort((a, b) => b.startTime - a.startTime)[0]
+        : null;
+      const activeVisit = activeSessionId
+        ? visitCards.filter((card) => card._sessionId === activeSessionId && card.isOngoing)
+            .sort((a, b) => b.arrivalTime - a.arrivalTime)[0]
+        : null;
+
+      let currentState = activeSession ? "tracking" : "not_tracking";
+      let currentSince: number | null = activeSession ? Number(activeSession.startedAt) :
+        maxTimestamp(...sessions.map((session: any) => session.endedAt));
+      if (activeTrip && (!activeVisit || activeTrip.startTime > activeVisit.arrivalTime)) {
+        currentState = "in_trip";
+        currentSince = activeTrip.startTime;
+      } else if (activeVisit) {
+        currentState = "at_visit";
+        currentSince = activeVisit.arrivalTime;
+      }
+
+      const latestPositionCandidates: Array<{
+        at: number;
+        latitude: number;
+        longitude: number;
+        address: string | null;
+      }> = [];
+      for (const event of events) {
+        const coordinates = toLocationResponse(event.location);
+        if (coordinates) {
+          latestPositionCandidates.push({
+            at: Number(event.occurredAt),
+            ...coordinates,
+            address: event.placeName || event.label || null,
+          });
+        }
+      }
+      for (const point of locationPoints) {
+        const coordinates = toLocationResponse(point.location);
+        if (coordinates) {
+          latestPositionCandidates.push({
+            at: Number(point.capturedAt),
+            ...coordinates,
+            address: null,
+          });
+        }
+      }
+      latestPositionCandidates.sort((a, b) => b.at - a.at);
+      const latestPosition = latestPositionCandidates[0] || null;
+      const latestSessionSeenAt = maxTimestamp(...sessions.map((session: any) =>
+        lastSeenBySession.get(String(session._id))
+      ));
+      const currentVisitAddress = activeVisit?.address || null;
+      const currentStatus = {
+        state: currentState,
+        since: currentSince,
+        lastSeenAt: latestSessionSeenAt,
+        latitude: activeVisit?.latitude ?? latestPosition?.latitude ?? null,
+        longitude: activeVisit?.longitude ?? latestPosition?.longitude ?? null,
+        address: currentVisitAddress || latestPosition?.address || null,
+      };
+
+      const data = {
+        date: dateKey,
+        currentStatus,
+        summary: {
+          totalTrackedMinutes,
+          totalVisitMinutes,
+          totalTravelMinutes,
+          totalDistanceMeters,
+          visitCount: visitCards.length,
+          tripCount: tripCards.length,
         },
-        dateKey,
-        trackingSessions,
-        timeline,
-        trips,
-        visits,
-        spots,
-        events: eventRows,
-      });
+        cards,
+      };
+
+      // This dashboard endpoint intentionally returns a single data object,
+      // matching the admin day-history contract (not the standard data array).
+      return { status: 1, data };
     } catch (error: any) {
       return fail("Unable to retrieve employee location tracking history", 500, [error.message]);
     }

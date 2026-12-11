@@ -87,7 +87,7 @@ router.get(
 router.post(
   "/tracking/day-history",
   /* #swagger.tags = ['Tracking Admin'] */
-  /* #swagger.summary = 'Get one employee day tracking sessions, trips, visits, spots and tracking health' */
+  /* #swagger.summary = 'Get one employee tracking day summary, current status and timeline cards' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { employeeId: '64f000000000000000000001', dateKey: '2026-12-07' } } */
   trackingDatabaseReady,
@@ -96,16 +96,17 @@ router.post(
   trackingController.adminDayHistory
 );
 
-router.post(
-  "/tracking/route-points",
-  /* #swagger.tags = ['Tracking Admin'] */
-  /* #swagger.summary = 'Get cursor-paginated GPS route points for a tracking session or one trip' */
-  /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { trackingSessionId: '64f000000000000000000001', tripId: 'trip-001', limit: 500, cursor: null } } */
-  trackingDatabaseReady,
-  authClass.authMiddelware,
-  requireTaskAdmin,
-  trackingController.adminRoutePoints
-);
+// Temporarily disabled: route points are included in /tracking/day-history cards.
+// router.post(
+//   "/tracking/route-points",
+//   /* #swagger.tags = ['Tracking Admin'] */
+//   /* #swagger.summary = 'Get cursor-paginated GPS route points for a tracking session or one trip' */
+//   /* #swagger.security = [{ "BearerAuth": [] }] */
+//   /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { trackingSessionId: '64f000000000000000000001', tripId: 'trip-001', limit: 500, cursor: null } } */
+//   trackingDatabaseReady,
+//   authClass.authMiddelware,
+//   requireTaskAdmin,
+//   trackingController.adminRoutePoints
+// );
 
 export default router;

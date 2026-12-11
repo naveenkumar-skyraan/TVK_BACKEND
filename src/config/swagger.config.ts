@@ -293,15 +293,8 @@ async function generateSwagger() {
     "/attendance/admin/tracking/day-history",
     "post",
     "Tracking Admin",
-    "Get an employee's tracking sessions, trips, visits and spots for a date",
+    "Get an employee tracking day summary, current status and timeline cards",
     body({ type: "object", properties: { employeeId: { type: "string" }, dateKey: { type: "string", example: "2026-12-07" } }, required: ["employeeId", "dateKey"] })
-  );
-  ensureAttendanceOperation(
-    "/attendance/admin/tracking/route-points",
-    "post",
-    "Tracking Admin",
-    "Get cursor-paginated route points for a tracking session or trip",
-    body({ type: "object", properties: { trackingSessionId: { type: "string" }, tripId: { type: "string" }, limit: { type: "integer", example: 500 }, cursor: { type: "string", nullable: true } }, required: ["trackingSessionId"] })
   );
 
   const attendanceReportFileOperation = generated.paths?.["/attendance/admin/reports/{reportId}/file"]?.get;
@@ -451,6 +444,75 @@ async function generateSwagger() {
     image: "employee-image.jpg",
     employeeCode: "TVK001",
   };
+  setAttendance200(
+    "/attendance/admin/tracking/day-history",
+    "post",
+    "Employee tracking day history with the current status, duration/distance summary and chronological cards. routePoints are embedded inside trip cards.",
+    {
+      status: 1,
+      data: {
+        date: "2026-12-11",
+        currentStatus: {
+          state: "at_visit",
+          since: 1796966100000,
+          lastSeenAt: 1796966460000,
+          latitude: 11.0520,
+          longitude: 77.0120,
+          address: "14 Gandhi Road, Peelamedu",
+        },
+        summary: {
+          totalTrackedMinutes: 115,
+          totalVisitMinutes: 75,
+          totalTravelMinutes: 40,
+          totalDistanceMeters: 12400.5,
+          visitCount: 2,
+          tripCount: 1,
+        },
+        cards: [
+          {
+            cardId: "card-001",
+            cardType: "clock_in",
+            title: "Clocked In",
+            occurredAt: 1796959800000,
+            latitude: 11.0390,
+            longitude: 76.9977,
+            address: "Main Office, Coimbatore",
+          },
+          {
+            cardId: "card-002",
+            cardType: "trip",
+            tripId: "trip_1796959800000",
+            title: "Main Office → House 1",
+            startTime: 1796959800000,
+            endTime: 1796962200000,
+            durationMinutes: 40,
+            distanceMeters: 12400.5,
+            isOngoing: false,
+            routePoints: [
+              { lat: 11.0390, lng: 76.9977 },
+              { lat: 11.0412, lng: 77.0015 },
+              { lat: 11.0468, lng: 77.0079 },
+              { lat: 11.0520, lng: 77.0120 },
+            ],
+          },
+          {
+            cardId: "card-003",
+            cardType: "visit",
+            visitId: "visit_1796966100000",
+            title: "Currently Here",
+            arrivalTime: 1796966100000,
+            departureTime: null,
+            durationMinutes: 6,
+            latitude: 11.0520,
+            longitude: 77.0120,
+            address: "14 Gandhi Road, Peelamedu",
+            lastHeartbeatAt: 1796966460000,
+            isOngoing: true,
+          },
+        ],
+      },
+    },
+  );
   setAttendance200(
     "/attendance/user/status",
     "post",
@@ -1350,6 +1412,10 @@ async function generateSwagger() {
   // Let Swagger UI order tag groups by first appearance in paths (Member first).
   // Root-level tag declarations would pin Attendance groups above existing modules.
   delete generated.tags;
+
+  // Keep the standalone route-points endpoint disabled in Swagger for now;
+  // trip routePoints are returned inline by the day-history endpoint.
+  if (generated.paths) delete generated.paths["/attendance/admin/tracking/route-points"];
 
   await writeFile(
     outputFile,
