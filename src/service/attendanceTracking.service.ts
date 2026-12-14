@@ -713,25 +713,70 @@ export class AttendanceTrackingService {
       const tripCards = tripPairs.map(buildTripCard);
       const visitCards = visitPairs.map(buildVisitCard);
 
-      const clockInCards = (attendance?.sessions || [])
-        .filter((session: any) => Number(session.clockInAt) > 0)
-        .map((session: any) => ({
-          cardId: `clock-in-${session.clockInAt}`,
-          cardType: "clock_in",
-          title: "Clocked In",
-          occurredAt: Number(session.clockInAt),
-          latitude: session.clockInLocation?.latitude ?? null,
-          longitude: session.clockInLocation?.longitude ?? null,
-          address: session.clockInLocation?.address || null,
-        }));
+      // A spot/mark event is a single location marker, not a duration-based
+      // visit or trip. Return it as its own chronological timeline card.
+      const spotCards = events
+        .filter((event: any) =>
+          String(event.eventType).toUpperCase() === "SPOT" &&
+          String(event.action).toUpperCase() === "MARK" &&
+          Number(event.occurredAt) > 0
+        )
+        .map((event: any) => {
+          const coordinates = toLocationResponse(event.location);
+          return {
+            cardId: `spot-${String(event._id)}`,
+            cardType: "spot",
+            title: event.placeName || event.label || "Marked Location",
+            occurredAt: Number(event.occurredAt),
+            latitude: coordinates?.latitude ?? null,
+            longitude: coordinates?.longitude ?? null,
+          };
+        });
+
+      // Clock-in and clock-out are individual timeline events, matching the
+      // Figma attendance timeline and keeping the Flutter card contract flat.
+      const attendanceCards = (attendance?.sessions || []).flatMap((session: any) => {
+        const cardsForSession: any[] = [];
+        const clockInAt = Number(session.clockInAt);
+        const toAttendanceCoordinates = (location: any) => ({
+          latitude: location?.latitude !== undefined ? Number(location.latitude) : null,
+          longitude: location?.longitude !== undefined ? Number(location.longitude) : null,
+        });
+
+        if (Number.isFinite(clockInAt) && clockInAt > 0) {
+          const coordinates = toAttendanceCoordinates(session.clockInLocation);
+          cardsForSession.push({
+            cardId: `clock-in-${clockInAt}`,
+            cardType: "clock_in",
+            occurredAt: clockInAt,
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+          });
+        }
+
+        const clockOutAt = Number(session.clockOutAt);
+        if (Number.isFinite(clockOutAt) && clockOutAt > 0) {
+          const coordinates = toAttendanceCoordinates(session.clockOutLocation);
+          cardsForSession.push({
+            cardId: `clock-out-${clockOutAt}`,
+            cardType: "clock_out",
+            occurredAt: clockOutAt,
+            latitude: coordinates.latitude,
+            longitude: coordinates.longitude,
+          });
+        }
+
+        return cardsForSession;
+      });
 
       const cards: any[] = [
-        ...clockInCards,
+        ...attendanceCards,
+        ...spotCards,
         ...tripCards.map(({ _sessionId, ...card }) => card),
         ...visitCards.map(({ _sessionId, ...card }) => card),
       ].sort((first: any, second: any) => {
-        const firstAt = Number(first.occurredAt ?? first.startTime ?? first.arrivalTime ?? 0);
-        const secondAt = Number(second.occurredAt ?? second.startTime ?? second.arrivalTime ?? 0);
+        const firstAt = Number(first.timestamp ?? first.occurredAt ?? first.startTime ?? first.arrivalTime ?? 0);
+        const secondAt = Number(second.timestamp ?? second.occurredAt ?? second.startTime ?? second.arrivalTime ?? 0);
         return firstAt - secondAt;
       });
 
@@ -820,6 +865,7 @@ export class AttendanceTrackingService {
 
       const data = {
         date: dateKey,
+        emp_name: String(employee.name || ""),
         currentStatus,
         summary: {
           totalTrackedMinutes,

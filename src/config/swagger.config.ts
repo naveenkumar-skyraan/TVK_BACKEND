@@ -447,11 +447,12 @@ async function generateSwagger() {
   setAttendance200(
     "/attendance/admin/tracking/day-history",
     "post",
-    "Employee tracking day history with the current status, duration/distance summary and chronological cards. routePoints are embedded inside trip cards.",
+    "Employee tracking day history with current status, summary and chronological clock-in, clock-out, spot, visit and trip cards. routePoints are embedded inside trip cards.",
     {
       status: 1,
       data: {
         date: "2026-12-11",
+        emp_name: "string",
         currentStatus: {
           state: "at_visit",
           since: 1796966100000,
@@ -470,13 +471,11 @@ async function generateSwagger() {
         },
         cards: [
           {
-            cardId: "card-001",
+            cardId: "clock-in-1796959800000",
             cardType: "clock_in",
-            title: "Clocked In",
             occurredAt: 1796959800000,
             latitude: 11.0390,
             longitude: 76.9977,
-            address: "Main Office, Coimbatore",
           },
           {
             cardId: "card-002",
@@ -494,6 +493,21 @@ async function generateSwagger() {
               { lat: 11.0468, lng: 77.0079 },
               { lat: 11.0520, lng: 77.0120 },
             ],
+          },
+          {
+            cardId: "spot-675abc123456789012345678",
+            cardType: "spot",
+            title: "Marked Location",
+            occurredAt: 1796961000000,
+            latitude: 11.0412,
+            longitude: 77.0015,
+          },
+          {
+            cardId: "clock-out-1796963400000",
+            cardType: "clock_out",
+            occurredAt: 1796963400000,
+            latitude: 11.0520,
+            longitude: 77.0120,
           },
           {
             cardId: "card-003",

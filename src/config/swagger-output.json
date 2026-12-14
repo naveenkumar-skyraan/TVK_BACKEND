@@ -2216,7 +2216,7 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List one selected employee\u2019s tasks for a calendar date",
+        "summary": "List one selected employee’s tasks for a calendar date",
         "parameters": [
           {
             "name": "body",
@@ -2937,7 +2937,7 @@
         "tags": [
           "Task User"
         ],
-        "summary": "List the authenticated user\u2019s tasks for one selected calendar date",
+        "summary": "List the authenticated user’s tasks for one selected calendar date",
         "parameters": [
           {
             "name": "dateKey",
@@ -4644,13 +4644,14 @@
             "description": "Service Unavailable"
           },
           "200": {
-            "description": "Employee tracking day history with current status, summary and chronological cards.",
+            "description": "Employee tracking day history with current status, summary and chronological clock-in, clock-out, spot, visit and trip cards.",
             "schema": {
               "type": "object",
               "example": {
                 "status": 1,
                 "data": {
                   "date": "2026-12-11",
+                  "emp_name": "string",
                   "currentStatus": {
                     "state": "at_visit",
                     "since": 1796966100000,
@@ -4669,19 +4670,17 @@
                   },
                   "cards": [
                     {
-                      "cardId": "card-001",
+                      "cardId": "clock-in-1796959800000",
                       "cardType": "clock_in",
-                      "title": "Clocked In",
                       "occurredAt": 1796959800000,
                       "latitude": 11.039,
-                      "longitude": 76.9977,
-                      "address": "Main Office, Coimbatore"
+                      "longitude": 76.9977
                     },
                     {
                       "cardId": "card-002",
                       "cardType": "trip",
                       "tripId": "trip_1796959800000",
-                      "title": "Main Office \u2192 House 1",
+                      "title": "Main Office → House 1",
                       "startTime": 1796959800000,
                       "endTime": 1796962200000,
                       "durationMinutes": 40,
@@ -4705,6 +4704,21 @@
                           "lng": 77.012
                         }
                       ]
+                    },
+                    {
+                      "cardId": "spot-675abc123456789012345678",
+                      "cardType": "spot",
+                      "title": "Marked Location",
+                      "occurredAt": 1796961000000,
+                      "latitude": 11.0412,
+                      "longitude": 77.0015
+                    },
+                    {
+                      "cardId": "clock-out-1796963400000",
+                      "cardType": "clock_out",
+                      "occurredAt": 1796963400000,
+                      "latitude": 11.052,
+                      "longitude": 77.012
                     },
                     {
                       "cardId": "card-003",
