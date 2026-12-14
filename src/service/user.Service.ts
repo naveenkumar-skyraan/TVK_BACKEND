@@ -126,6 +126,7 @@ export class userService {
 }
 
   async loginUser(data:IUser):Promise<ResponseFormate>{
+    
     try {
       const getUser = await UserSchema.findOne({mobile:data.mobile})
       
