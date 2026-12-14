@@ -97,6 +97,32 @@ const maxTimestamp = (...values: Array<number | null | undefined>) => {
   return validValues.length ? Math.max(...validValues) : null;
 };
 
+/**
+ * Validates the original capture time, not the time the batch reaches the API.
+ * Completed tracking sessions intentionally remain writable for delayed offline
+ * uploads, but only for records captured inside that session's time window.
+ */
+const getTrackingUploadWindowError = (session: any, timestamp: number, fieldLabel: string): string | null => {
+  const startedAt = Number(session?.startedAt);
+  if (!Number.isFinite(startedAt) || startedAt <= 0) {
+    return "Tracking session has an invalid startedAt timestamp";
+  }
+  if (timestamp < startedAt - 120_000) {
+    return `${fieldLabel} was captured before this tracking session started`;
+  }
+
+  const status = String(session?.status || "").toUpperCase();
+  const endedAt = Number(session?.endedAt);
+  const hasValidEndTime = Number.isFinite(endedAt) && endedAt > 0;
+  if (status === "COMPLETED" && !hasValidEndTime) {
+    return "Completed tracking session is missing a valid endedAt timestamp";
+  }
+  if (hasValidEndTime && timestamp > endedAt) {
+    return `${fieldLabel} was captured after the tracking session ended`;
+  }
+  return null;
+};
+
 export class AttendanceTrackingService {
   /**
    * A tracking session is tied to the currently open attendance session.
@@ -243,6 +269,8 @@ export class AttendanceTrackingService {
         return fail("points must contain between 1 and 500 location samples");
       }
 
+      // Completed sessions are intentionally allowed here. Offline points can
+      // arrive after clock-out/stop, provided capturedAt is within the session.
       const session: any = await AttendanceTrackingSessionModel.findOne({
         _id: new mongoose.Types.ObjectId(sessionId),
         employeeId: new mongoose.Types.ObjectId(employeeId),
@@ -252,26 +280,45 @@ export class AttendanceTrackingService {
       const receivedAt = Date.now();
       const pointIds = new Set<string>();
       const documents: any[] = [];
+      const rejected: Array<{ index: number; pointId: string | null; reason: string }> = [];
+
+      const rejectPoint = (index: number, pointId: string | null, reason: string) => {
+        rejected.push({ index, pointId, reason });
+      };
+
       for (let index = 0; index < points.length; index += 1) {
         const point = points[index];
-        if (!point || typeof point !== "object" || Array.isArray(point)) return fail(`points[${index}] must be an object`);
+        if (!point || typeof point !== "object" || Array.isArray(point)) {
+          rejectPoint(index, null, `points[${index}] must be an object`);
+          continue;
+        }
 
         const pointId = typeof point.pointId === "string" ? point.pointId.trim() : "";
-        if (!pointId || pointId.length > 100) return fail(`points[${index}].pointId is required as a string and must be at most 100 characters`);
-        if (pointIds.has(pointId)) return fail(`Duplicate pointId "${pointId}" exists in this batch`);
-        pointIds.add(pointId);
+        if (!pointId || pointId.length > 100) {
+          rejectPoint(index, pointId || null, `points[${index}].pointId is required as a string and must be at most 100 characters`);
+          continue;
+        }
+        // Retried/offline queues may contain the same item more than once in a
+        // batch. Keep the first valid occurrence; the unique DB index handles
+        // duplicates already received in earlier requests.
+        if (pointIds.has(pointId)) continue;
 
         const capturedAt = parseTimestamp(point.capturedAt);
-        if (!capturedAt) return fail(`points[${index}].capturedAt must be Unix milliseconds or an ISO-8601 timestamp`);
-        if (capturedAt < Number(session.startedAt) - 120_000) {
-          return fail(`points[${index}] was captured before this tracking session started`);
+        if (!capturedAt) {
+          rejectPoint(index, pointId, `points[${index}].capturedAt must be Unix milliseconds or an ISO-8601 timestamp`);
+          continue;
         }
-        if (session.endedAt && capturedAt > Number(session.endedAt)) {
-          return fail(`points[${index}] was captured after the tracking session ended`);
+        const timeError = getTrackingUploadWindowError(session, capturedAt, `points[${index}]`);
+        if (timeError) {
+          rejectPoint(index, pointId, timeError);
+          continue;
         }
 
         const location = parseCoordinatePair(point.latitude, point.longitude);
-        if (!location.valid || !location.location) return fail(`points[${index}]: ${location.valid ? "latitude and longitude are required" : location.message}`);
+        if (!location.valid || !location.location) {
+          rejectPoint(index, pointId, `points[${index}]: ${location.valid ? "latitude and longitude are required" : location.message}`);
+          continue;
+        }
 
         const optionalNumber = (value: unknown, field: string, min: number, max = Number.MAX_SAFE_INTEGER) => {
           if (value === undefined || value === null) return { valid: true as const, value: undefined };
@@ -287,11 +334,13 @@ export class AttendanceTrackingService {
         const accuracy = optionalNumber(point.accuracyMeters, `points[${index}].accuracyMeters`, 0);
         const speed = optionalNumber(point.speedMps, `points[${index}].speedMps`, 0);
         const heading = optionalNumber(point.headingDegrees, `points[${index}].headingDegrees`, 0, 360);
-        if (!sequence.valid) return fail(sequence.message);
-        if (!accuracy.valid) return fail(accuracy.message);
-        if (!speed.valid) return fail(speed.message);
-        if (!heading.valid) return fail(heading.message);
+        const invalidOptional = [sequence, accuracy, speed, heading].find((item) => !item.valid) as any;
+        if (invalidOptional) {
+          rejectPoint(index, pointId, invalidOptional.message);
+          continue;
+        }
 
+        pointIds.add(pointId);
         documents.push({
           employeeId: new mongoose.Types.ObjectId(employeeId),
           trackingSessionId: session._id,
@@ -307,10 +356,12 @@ export class AttendanceTrackingService {
         });
       }
 
-      const existingPointRows: any[] = await AttendanceLocationPointModel.find({
-        trackingSessionId: session._id,
-        pointId: { $in: documents.map((item) => item.pointId) },
-      }).select("pointId").lean();
+      const existingPointRows: any[] = documents.length
+        ? await AttendanceLocationPointModel.find({
+            trackingSessionId: session._id,
+            pointId: { $in: documents.map((item) => item.pointId) },
+          }).select("pointId").lean()
+        : [];
       const existingPointIds = new Set(existingPointRows.map((item) => String(item.pointId)));
       const newDocuments = documents.filter((item) => !existingPointIds.has(item.pointId));
       let insertedCount = 0;
@@ -326,24 +377,40 @@ export class AttendanceTrackingService {
           const result: any = await AttendanceLocationPointModel.bulkWrite(operations, { ordered: false });
           insertedCount = Number(result.upsertedCount || 0);
         } catch (error: any) {
-          // A concurrent retry can win the unique-key race. Count only records
-          // that appeared after the pre-check, so the session counter stays sound.
           if (error?.code !== 11000 && !error?.writeErrors?.every((item: any) => item?.code === 11000)) throw error;
-          insertedCount = 0; // A concurrent request may have inserted part or all of this batch. The route data remains idempotently stored; counters are computed from MongoDB on reads.
+          // A concurrent retry may have inserted some/all records. Count all
+          // newly-present IDs that were absent at the pre-check.
+          const persistedRows: any[] = await AttendanceLocationPointModel.find({
+            trackingSessionId: session._id,
+            pointId: { $in: newDocuments.map((item) => item.pointId) },
+          }).select("pointId").lean();
+          const persistedIds = new Set(persistedRows.map((item) => String(item.pointId)));
+          insertedCount = newDocuments.filter((item) => persistedIds.has(item.pointId)).length;
         }
       }
 
-      const newestCapturedAt = Math.max(...documents.map((item) => item.capturedAt));
-      await AttendanceTrackingSessionModel.updateOne(
-        { _id: session._id },
-        { $max: { lastPointAt: newestCapturedAt } }
-      );
+      const newestCapturedAt = documents.length
+        ? Math.max(...documents.map((item) => item.capturedAt))
+        : null;
+      if (newestCapturedAt !== null) {
+        await AttendanceTrackingSessionModel.updateOne(
+          { _id: session._id },
+          { $max: { lastPointAt: newestCapturedAt } }
+        );
+      }
 
-      return ok("Location points received successfully", {
+      const acceptedCount = points.length - rejected.length;
+      return ok(rejected.length ? "Location points batch processed with rejected items" : "Location points received successfully", {
         trackingSessionId: String(session._id),
-        receivedCount: documents.length,
+        sessionStatus: String(session.status || "").toLowerCase(),
+        lateUpload: String(session.status).toUpperCase() === "COMPLETED",
+        sessionEndedAt: session.endedAt ?? null,
+        receivedCount: points.length,
+        acceptedCount,
         insertedCount,
-        duplicateCount: Math.max(0, documents.length - insertedCount),
+        duplicateCount: Math.max(0, acceptedCount - insertedCount),
+        rejectedCount: rejected.length,
+        rejected,
         latestCapturedAt: newestCapturedAt,
       });
     } catch (error: any) {
@@ -360,6 +427,8 @@ export class AttendanceTrackingService {
         return fail("events must contain between 1 and 500 tracking events");
       }
 
+      // A COMPLETED session remains an upload target for offline events captured
+      // before endedAt. The session itself is never reopened by late ingestion.
       const session: any = await AttendanceTrackingSessionModel.findOne({
         _id: new mongoose.Types.ObjectId(sessionId),
         employeeId: new mongoose.Types.ObjectId(employeeId),
@@ -369,14 +438,27 @@ export class AttendanceTrackingService {
       const receivedAt = Date.now();
       const eventIds = new Set<string>();
       const documents: any[] = [];
+      const rejected: Array<{ index: number; eventId: string | null; reason: string }> = [];
+
+      const rejectEvent = (index: number, eventId: string | null, reason: string) => {
+        rejected.push({ index, eventId, reason });
+      };
+
       for (let index = 0; index < events.length; index += 1) {
         const event = events[index];
-        if (!event || typeof event !== "object" || Array.isArray(event)) return fail(`events[${index}] must be an object`);
+        if (!event || typeof event !== "object" || Array.isArray(event)) {
+          rejectEvent(index, null, `events[${index}] must be an object`);
+          continue;
+        }
 
         const eventId = typeof event.eventId === "string" ? event.eventId.trim() : "";
-        if (!eventId || eventId.length > 100) return fail(`events[${index}].eventId is required as a string and must be at most 100 characters`);
-        if (eventIds.has(eventId)) return fail(`Duplicate eventId "${eventId}" exists in this batch`);
-        eventIds.add(eventId);
+        if (!eventId || eventId.length > 100) {
+          rejectEvent(index, eventId || null, `events[${index}].eventId is required as a string and must be at most 100 characters`);
+          continue;
+        }
+        // Duplicate queue entries are safe: first valid event wins. The
+        // trackingSessionId + eventId unique index protects cross-request retries.
+        if (eventIds.has(eventId)) continue;
 
         const eventType = String(event.eventType || "").trim().toUpperCase();
         const actionInput = String(event.action || "").trim().toUpperCase();
@@ -387,42 +469,56 @@ export class AttendanceTrackingService {
           HEARTBEAT: ["PING"],
         };
         if (!Object.prototype.hasOwnProperty.call(allowedActions, eventType)) {
-          return fail(`events[${index}].eventType must be visit, spot, trip or heartbeat`);
+          rejectEvent(index, eventId, `events[${index}].eventType must be visit, spot, trip or heartbeat`);
+          continue;
         }
         const action = actionInput || (eventType === "SPOT" ? "MARK" : eventType === "HEARTBEAT" ? "PING" : "");
         if (!allowedActions[eventType].includes(action)) {
-          return fail(`events[${index}].action is invalid for ${eventType.toLowerCase()}`);
+          rejectEvent(index, eventId, `events[${index}].action is invalid for ${eventType.toLowerCase()}`);
+          continue;
         }
 
         const occurredAt = parseTimestamp(event.occurredAt);
-        if (!occurredAt) return fail(`events[${index}].occurredAt must be Unix milliseconds or an ISO-8601 timestamp`);
-        if (occurredAt < Number(session.startedAt) - 120_000) {
-          return fail(`events[${index}] occurred before this tracking session started`);
+        if (!occurredAt) {
+          rejectEvent(index, eventId, `events[${index}].occurredAt must be Unix milliseconds or an ISO-8601 timestamp`);
+          continue;
         }
-        if (session.endedAt && occurredAt > Number(session.endedAt)) {
-          return fail(`events[${index}] occurred after the tracking session ended`);
+        const timeError = getTrackingUploadWindowError(session, occurredAt, `events[${index}]`);
+        if (timeError) {
+          rejectEvent(index, eventId, timeError);
+          continue;
         }
 
         const location = parseCoordinatePair(event.latitude, event.longitude);
-        if (!location.valid) return fail(`events[${index}]: ${location.message}`);
+        if (!location.valid) {
+          rejectEvent(index, eventId, `events[${index}]: ${location.message}`);
+          continue;
+        }
         if (eventType === "SPOT" && !location.location) {
-          return fail(`events[${index}] of type spot requires latitude and longitude`);
+          rejectEvent(index, eventId, `events[${index}] of type spot requires latitude and longitude`);
+          continue;
         }
 
         const tripId = typeof event.tripId === "string" ? event.tripId.trim() : undefined;
         const visitId = typeof event.visitId === "string" ? event.visitId.trim() : undefined;
         if (eventType === "TRIP" && (!tripId || tripId.length > 100)) {
-          return fail(`events[${index}].tripId is required for trip events`);
+          rejectEvent(index, eventId, `events[${index}].tripId is required for trip events`);
+          continue;
         }
         if (eventType === "VISIT" && (!visitId || visitId.length > 100)) {
-          return fail(`events[${index}].visitId is required for visit events`);
+          rejectEvent(index, eventId, `events[${index}].visitId is required for visit events`);
+          continue;
         }
 
-        if (event.batteryPercent === "") return fail(`events[${index}].batteryPercent must be numeric`);
+        if (event.batteryPercent === "") {
+          rejectEvent(index, eventId, `events[${index}].batteryPercent must be numeric`);
+          continue;
+        }
         const batteryPercent = event.batteryPercent === undefined || event.batteryPercent === null
           ? undefined : Number(event.batteryPercent);
         if (batteryPercent !== undefined && (!Number.isFinite(batteryPercent) || batteryPercent < 0 || batteryPercent > 100)) {
-          return fail(`events[${index}].batteryPercent must be between 0 and 100`);
+          rejectEvent(index, eventId, `events[${index}].batteryPercent must be between 0 and 100`);
+          continue;
         }
 
         const optionalTexts = [
@@ -431,13 +527,20 @@ export class AttendanceTrackingService {
           ["label", event.label, 200],
           ["networkType", event.networkType, 40],
         ] as const;
+        let textError: string | null = null;
         for (const [field, value, maxLength] of optionalTexts) {
           if (value !== undefined && value !== null &&
               (typeof value !== "string" || value.trim().length > maxLength)) {
-            return fail(`events[${index}].${field} must be a string of at most ${maxLength} characters`);
+            textError = `events[${index}].${field} must be a string of at most ${maxLength} characters`;
+            break;
           }
         }
+        if (textError) {
+          rejectEvent(index, eventId, textError);
+          continue;
+        }
 
+        eventIds.add(eventId);
         documents.push({
           employeeId: new mongoose.Types.ObjectId(employeeId),
           trackingSessionId: session._id,
@@ -458,10 +561,12 @@ export class AttendanceTrackingService {
         });
       }
 
-      const existingEventRows: any[] = await AttendanceTrackingEventModel.find({
-        trackingSessionId: session._id,
-        eventId: { $in: documents.map((item) => item.eventId) },
-      }).select("eventId").lean();
+      const existingEventRows: any[] = documents.length
+        ? await AttendanceTrackingEventModel.find({
+            trackingSessionId: session._id,
+            eventId: { $in: documents.map((item) => item.eventId) },
+          }).select("eventId").lean()
+        : [];
       const existingEventIds = new Set(existingEventRows.map((item) => String(item.eventId)));
       const newDocuments = documents.filter((item) => !existingEventIds.has(item.eventId));
       let insertedCount = 0;
@@ -478,21 +583,37 @@ export class AttendanceTrackingService {
           insertedCount = Number(result.upsertedCount || 0);
         } catch (error: any) {
           if (error?.code !== 11000 && !error?.writeErrors?.every((item: any) => item?.code === 11000)) throw error;
-          insertedCount = 0; // Concurrent retry; final event counts are read directly from MongoDB.
+          const persistedRows: any[] = await AttendanceTrackingEventModel.find({
+            trackingSessionId: session._id,
+            eventId: { $in: newDocuments.map((item) => item.eventId) },
+          }).select("eventId").lean();
+          const persistedIds = new Set(persistedRows.map((item) => String(item.eventId)));
+          insertedCount = newDocuments.filter((item) => persistedIds.has(item.eventId)).length;
         }
       }
 
-      const newestOccurredAt = Math.max(...documents.map((item) => item.occurredAt));
-      await AttendanceTrackingSessionModel.updateOne(
-        { _id: session._id },
-        { $max: { lastEventAt: newestOccurredAt } }
-      );
+      const newestOccurredAt = documents.length
+        ? Math.max(...documents.map((item) => item.occurredAt))
+        : null;
+      if (newestOccurredAt !== null) {
+        await AttendanceTrackingSessionModel.updateOne(
+          { _id: session._id },
+          { $max: { lastEventAt: newestOccurredAt } }
+        );
+      }
 
-      return ok("Tracking events received successfully", {
+      const acceptedCount = events.length - rejected.length;
+      return ok(rejected.length ? "Tracking events batch processed with rejected items" : "Tracking events received successfully", {
         trackingSessionId: String(session._id),
-        receivedCount: documents.length,
+        sessionStatus: String(session.status || "").toLowerCase(),
+        lateUpload: String(session.status).toUpperCase() === "COMPLETED",
+        sessionEndedAt: session.endedAt ?? null,
+        receivedCount: events.length,
+        acceptedCount,
         insertedCount,
-        duplicateCount: Math.max(0, documents.length - insertedCount),
+        duplicateCount: Math.max(0, acceptedCount - insertedCount),
+        rejectedCount: rejected.length,
+        rejected,
         latestOccurredAt: newestOccurredAt,
       });
     } catch (error: any) {

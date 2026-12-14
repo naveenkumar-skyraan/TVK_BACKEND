@@ -4078,7 +4078,8 @@
                     "properties": {
                       "pointId": {
                         "type": "string",
-                        "example": "point-001"
+                        "example": "point-001",
+                        "description": "Generate once and reuse unchanged for every retry of this GPS point."
                       },
                       "sequence": {
                         "type": "number",
@@ -4086,7 +4087,8 @@
                       },
                       "capturedAt": {
                         "type": "number",
-                        "example": 1796634030000
+                        "example": 1796634030000,
+                        "description": "Original device capture time in Unix milliseconds, not upload time. Completed sessions accept delayed uploads any time later, provided the original timestamp is within the session window (with a 2-minute tolerance before startedAt)."
                       },
                       "latitude": {
                         "type": "number",
@@ -4124,13 +4126,45 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Batch processed. The response distinguishes inserted, duplicate and rejected records. A completed session may receive late offline data captured before or at session endedAt.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Location points batch processed with rejected items",
+                "data": [
+                  {
+                    "trackingSessionId": "675abc123456789012345678",
+                    "sessionStatus": "completed",
+                    "lateUpload": true,
+                    "sessionEndedAt": 1796963400000,
+                    "receivedCount": 3,
+                    "acceptedCount": 2,
+                    "insertedCount": 2,
+                    "duplicateCount": 0,
+                    "rejectedCount": 1,
+                    "rejected": [
+                      {
+                        "index": 2,
+                        "pointId": "point-003",
+                        "reason": "points[2] was captured after the tracking session ended"
+                      }
+                    ],
+                    "latestCapturedAt": 1796963300000
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Accepts GPS points for active or completed tracking sessions. A completed session accepts delayed offline points even hours or days after endedAt, provided capturedAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. pointId must remain stable across retries."
       }
     },
     "/attendance/user/tracking/events/batch": {
@@ -4158,7 +4192,8 @@
                     "properties": {
                       "eventId": {
                         "type": "string",
-                        "example": "event-001"
+                        "example": "event-001",
+                        "description": "Generate once and reuse unchanged for every retry of this event."
                       },
                       "eventType": {
                         "type": "string",
@@ -4170,7 +4205,8 @@
                       },
                       "occurredAt": {
                         "type": "number",
-                        "example": 1796634030000
+                        "example": 1796634030000,
+                        "description": "Original device event occurrence time in Unix milliseconds, not upload time. Completed sessions accept delayed uploads any time later, provided the original timestamp is within the session window (with a 2-minute tolerance before startedAt)."
                       },
                       "tripId": {
                         "type": "string",
@@ -4200,13 +4236,45 @@
           },
           "503": {
             "description": "Service Unavailable"
+          },
+          "200": {
+            "description": "Batch processed. The response distinguishes inserted, duplicate and rejected records. A completed session may receive late offline data captured before or at session endedAt.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Tracking events batch processed with rejected items",
+                "data": [
+                  {
+                    "trackingSessionId": "675abc123456789012345678",
+                    "sessionStatus": "completed",
+                    "lateUpload": true,
+                    "sessionEndedAt": 1796963400000,
+                    "receivedCount": 3,
+                    "acceptedCount": 2,
+                    "insertedCount": 2,
+                    "duplicateCount": 0,
+                    "rejectedCount": 1,
+                    "rejected": [
+                      {
+                        "index": 2,
+                        "eventId": "event-003",
+                        "reason": "events[2] occurred after the tracking session ended"
+                      }
+                    ],
+                    "latestOccurredAt": 1796963300000
+                  }
+                ]
+              }
+            }
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ]
+        ],
+        "description": "Accepts tracking events for active or completed tracking sessions. A completed session accepts delayed offline events even hours or days after endedAt, provided occurredAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. eventId and visitId/tripId must remain stable across retries."
       }
     },
     "/attendance/admin/list": {

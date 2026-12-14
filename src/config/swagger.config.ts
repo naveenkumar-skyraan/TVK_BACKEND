@@ -236,9 +236,9 @@ async function generateSwagger() {
           items: {
             type: "object",
             properties: {
-              pointId: { type: "string", example: "point-001" },
+              pointId: { type: "string", example: "point-001", description: "Generate once and reuse unchanged for every retry of this GPS point." },
               sequence: { type: "integer", example: 1 },
-              capturedAt: { type: "integer", example: 1796634030000, description: "Unix timestamp in milliseconds" },
+              capturedAt: { type: "integer", example: 1796634030000, description: "Original device capture time in Unix milliseconds, not the upload time. For completed sessions, it must not be later than endedAt. The backend allows a 2-minute clock-skew tolerance before startedAt. Uploads may arrive hours or days after endedAt as long as the original capture time is within the session window." },
               latitude: { type: "number", example: 10.7905 },
               longitude: { type: "number", example: 78.7047 },
               accuracyMeters: { type: "number", example: 8.5 },
@@ -268,10 +268,10 @@ async function generateSwagger() {
           items: {
             type: "object",
             properties: {
-              eventId: { type: "string", example: "event-001" },
+              eventId: { type: "string", example: "event-001", description: "Generate once and reuse unchanged for every retry of this event." },
               eventType: { type: "string", enum: ["visit", "spot", "trip", "heartbeat"] },
               action: { type: "string", enum: ["arrive", "depart", "mark", "start", "end", "ping"] },
-              occurredAt: { type: "integer", example: 1796634030000, description: "Unix timestamp in milliseconds" },
+              occurredAt: { type: "integer", example: 1796634030000, description: "Original event occurrence time in Unix milliseconds, not the upload time. For completed sessions, it must not be later than endedAt. The backend allows a 2-minute clock-skew tolerance before startedAt. Uploads may arrive hours or days after endedAt as long as the original capture time is within the session window." },
               tripId: { type: "string" },
               visitId: { type: "string" },
               placeId: { type: "string" },
@@ -326,6 +326,55 @@ async function generateSwagger() {
           },
         };
   };
+
+  // Offline batches may arrive after a tracking session is COMPLETED. The
+  // capture timestamp must still fall inside the original session window.
+  // Each array item is validated independently so one bad item does not block
+  // valid queued records. Flutter must inspect rejected[] before clearing its queue.
+  setAttendance200(
+    "/attendance/user/tracking/points/batch",
+    "post",
+    "Accepts GPS points for active or completed tracking sessions. A completed session accepts delayed offline points even hours or days after endedAt, provided capturedAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. pointId must remain stable across retries.",
+    {
+      status: 1,
+      message: "Location points batch processed with rejected items",
+      data: [{
+        trackingSessionId: "675abc123456789012345678",
+        sessionStatus: "completed",
+        lateUpload: true,
+        sessionEndedAt: 1796963400000,
+        receivedCount: 3,
+        acceptedCount: 2,
+        insertedCount: 2,
+        duplicateCount: 0,
+        rejectedCount: 1,
+        rejected: [{ index: 2, pointId: "point-003", reason: "points[2] was captured after the tracking session ended" }],
+        latestCapturedAt: 1796963300000,
+      }],
+    },
+  );
+  setAttendance200(
+    "/attendance/user/tracking/events/batch",
+    "post",
+    "Accepts tracking events for active or completed tracking sessions. A completed session accepts delayed offline events even hours or days after endedAt, provided occurredAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. eventId and visitId/tripId must remain stable across retries.",
+    {
+      status: 1,
+      message: "Tracking events batch processed with rejected items",
+      data: [{
+        trackingSessionId: "675abc123456789012345678",
+        sessionStatus: "completed",
+        lateUpload: true,
+        sessionEndedAt: 1796963400000,
+        receivedCount: 3,
+        acceptedCount: 2,
+        insertedCount: 2,
+        duplicateCount: 0,
+        rejectedCount: 1,
+        rejected: [{ index: 2, eventId: "event-003", reason: "events[2] occurred after the tracking session ended" }],
+        latestOccurredAt: 1796963300000,
+      }],
+    },
+  );
 
   // The tracking session ID is generated by the backend. The start endpoint
   // intentionally has no request body; Flutter stores this ID from the 200
