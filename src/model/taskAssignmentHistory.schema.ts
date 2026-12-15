@@ -38,7 +38,9 @@ const taskAssignmentHistorySchema = new Schema(
     // Effective assignment date range captured when this lifecycle event occurred.
     startDate: { type: Date },
     endDate: { type: Date },
-    // Employees who received the task as part of a Reassigned/Transferred event.
+    // One grouped Admin history card can list all employees assigned at task creation.
+    assignedTo: { type: [reassignedToSchema], default: undefined },
+    // Employees who received or remained assigned after a Reassigned/Transferred event.
     reassignedTo: { type: [reassignedToSchema], default: undefined },
     reason: { type: String, trim: true, maxlength: 1000 },
     performedBy: { type: Schema.Types.ObjectId, ref: "users" },

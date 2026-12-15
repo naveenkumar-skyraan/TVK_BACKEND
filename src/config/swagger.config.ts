@@ -1452,8 +1452,69 @@ async function generateSwagger() {
   ];
   taskAdminHistory.responses ||= {};
   taskAdminHistory.responses["200"] = {
-    description: "Complete task timeline newest first. Includes task creation/edits, assignment, employee start/submission, admin review, reassignment/transfer and final task completion. Timestamps and dates are Unix milliseconds. Each event identifies the employee and the user/system that performed it.",
-    schema: { type: "object", example: { status: 1, message: "Task history fetched successfully", data: [{ task: { taskId: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: 1796256000000, endDate: 1796860800000, startDateKey: "2026-12-03", endDateKey: "2026-12-10", createdBy: { userId: "64f000000000000000000005", name: "Admin User" } }, history: [{ _id: "64f000000000000000000100", status: "Task Completed", timestamp: 1796860800000, assignmentId: null, employeeId: null, employee: null, actorType: "Admin", performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" }, details: { employeeCount: 2, completedCount: 2 } }, { _id: "64f000000000000000000101", status: "Completed", timestamp: 1796860800000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "Admin", performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" }, details: { submissionId: "64f000000000000000000031", version: 1, reviewAction: "Approved" } }, { _id: "64f000000000000000000102", status: "Submitted", timestamp: 1796774400000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "Employee", performedBy: { userId: "64f000000000000000000001", name: "Karthi", role: "User" }, details: { submissionId: "64f000000000000000000031", version: 1, completionDescription: "The road repair is completed." } }, { _id: "64f000000000000000000103", status: "In Progress", timestamp: 1796256000000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "System", performedBy: { userId: null, name: "System", role: "System" }, startDate: 1796256000000, endDate: 1796860800000 }, { _id: "64f000000000000000000104", status: "Assigned", timestamp: 1796169600000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "Admin", performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" }, startDate: 1796256000000, endDate: 1796860800000 }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+    description: "Complete task timeline newest first. Initial assignment is one card with assignedTo[]. Reassigned/Transferred is one card with the old employee and the complete resulting roster in reassignedTo[]. Other lifecycle events remain employee-specific. Timestamps and dates are Unix milliseconds.",
+    schema: {
+      type: "object",
+      example: {
+        status: 1,
+        message: "Task history fetched successfully",
+        data: [{
+          task: {
+            taskId: "64f000000000000000000010",
+            title: "Repair damaged road",
+            description: "Inspect and repair the damaged road.",
+            startDate: 1796256000000,
+            endDate: 1796860800000,
+            startDateKey: "2026-12-03",
+            endDateKey: "2026-12-10",
+            createdBy: { userId: "64f000000000000000000005", name: "Admin User" },
+          },
+          history: [
+            {
+              _id: "64f000000000000000000100",
+              status: "Transferred",
+              timestamp: 1796428800000,
+              assignmentId: "64f000000000000000000020",
+              employeeId: "64f000000000000000000001",
+              employee: { employeeId: "64f000000000000000000001", name: "Daveram", assignmentType: "Primary" },
+              actorType: "Admin",
+              performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" },
+              reassignedTo: [
+                { employeeId: "64f000000000000000000002", assignmentId: "64f000000000000000000021", name: "Karthi", assignmentType: "Primary", startDate: 1796428800000, endDate: 1796860800000 },
+                { employeeId: "64f000000000000000000003", assignmentId: "64f000000000000000000022", name: "Anitha", assignmentType: "Additional", startDate: 1796428800000, endDate: 1796860800000 },
+              ],
+            },
+            {
+              _id: "64f000000000000000000101",
+              status: "Submitted",
+              timestamp: 1796774400000,
+              assignmentId: "64f000000000000000000021",
+              employeeId: "64f000000000000000000002",
+              employee: { employeeId: "64f000000000000000000002", name: "Karthi", assignmentType: "Primary" },
+              actorType: "Employee",
+              performedBy: { userId: "64f000000000000000000002", name: "Karthi", role: "User" },
+              details: { submissionId: "64f000000000000000000031", version: 1 },
+            },
+            {
+              _id: "64f000000000000000000102",
+              status: "Assigned",
+              timestamp: 1796169600000,
+              assignmentId: null,
+              employeeId: null,
+              employee: null,
+              actorType: "Admin",
+              performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" },
+              assignedTo: [
+                { employeeId: "64f000000000000000000001", assignmentId: "64f000000000000000000020", name: "Daveram", assignmentType: "Primary", startDate: 1796256000000, endDate: 1796860800000 },
+                { employeeId: "64f000000000000000000002", assignmentId: "64f000000000000000000021", name: "Karthi", assignmentType: "Additional", startDate: 1796256000000, endDate: 1796860800000 },
+              ],
+              details: { employeeCount: 2 },
+            },
+          ],
+          pagination: { limit: 10, nextCursor: null, hasNextPage: false },
+        }],
+      },
+    },
   };
   taskAdminHistory.responses["400"] ||= { description: "Invalid task ID, limit or cursor." };
 
