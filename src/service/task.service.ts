@@ -153,28 +153,32 @@ const recordAssignmentHistoryEvent = async (input: {
   eventKey?: string;
 }): Promise<any> => {
   const eventKey = input.eventKey || `${input.status.toLowerCase().replace(/\s+/g, "-")}:${String(input.assignmentId || input.taskId)}:${new mongoose.Types.ObjectId().toString()}`;
-  await TaskAssignmentHistoryModel.updateOne(
-    { eventKey },
-    {
-      $setOnInsert: {
-        taskId: input.taskId,
-        ...(input.assignmentId ? { assignmentId: input.assignmentId } : {}),
-        ...(input.employeeId ? { employeeId: input.employeeId } : {}),
-        status: input.status,
-        timestamp: input.timestamp || new Date(),
-        ...(input.startDate ? { startDate: input.startDate } : {}),
-        ...(input.endDate ? { endDate: input.endDate } : {}),
-        ...(input.reassignedTo ? { reassignedTo: input.reassignedTo } : {}),
-        ...(input.reason ? { reason: String(input.reason).trim().slice(0, 1000) } : {}),
-        ...(input.performedBy ? { performedBy: input.performedBy } : {}),
-        ...(input.actorType ? { actorType: input.actorType } : {}),
-        ...(input.details ? { details: input.details } : {}),
-        ...(input.sourceId ? { sourceId: input.sourceId } : {}),
-        eventKey,
-      },
+  const update: Record<string, any> = {
+    $setOnInsert: {
+      taskId: input.taskId,
+      ...(input.assignmentId ? { assignmentId: input.assignmentId } : {}),
+      ...(input.employeeId ? { employeeId: input.employeeId } : {}),
+      status: input.status,
+      timestamp: input.timestamp || new Date(),
+      ...(input.startDate ? { startDate: input.startDate } : {}),
+      ...(input.endDate ? { endDate: input.endDate } : {}),
+      ...(input.reason ? { reason: String(input.reason).trim().slice(0, 1000) } : {}),
+      ...(input.performedBy ? { performedBy: input.performedBy } : {}),
+      ...(input.actorType ? { actorType: input.actorType } : {}),
+      ...(input.details ? { details: input.details } : {}),
+      ...(input.sourceId ? { sourceId: input.sourceId } : {}),
+      eventKey,
     },
-    { upsert: true },
-  );
+  };
+
+  // Recipient snapshots are authoritative data from the reassignment operation.
+  // Unlike the rest of the event's initial fields, they must also repair an
+  // existing event created earlier without reassignedTo.
+  if (input.reassignedTo !== undefined) {
+    update.$set = { reassignedTo: input.reassignedTo };
+  }
+
+  await TaskAssignmentHistoryModel.updateOne({ eventKey }, update, { upsert: true });
   return eventKey;
 };
 
@@ -933,14 +937,27 @@ export class TaskService {
           );
 
           if (matchingHistoryEvent) {
-            const existingRecipientCount = Array.isArray(matchingHistoryEvent.reassignedTo)
-              ? matchingHistoryEvent.reassignedTo.length
-              : 0;
-            if (reassignedTo.length > existingRecipientCount) {
-              await TaskAssignmentHistoryModel.updateOne(
-                { _id: matchingHistoryEvent._id },
-                { $set: { reassignedTo } },
-              );
+            if (reassignedTo.length) {
+              // A transferred assignment has one terminal transfer event, so
+              // repair every duplicate copy for that source assignment. A
+              // same-employee Reassigned assignment can be reassigned more than
+              // once, so repair only the event nearest its reassignment time.
+              if (assignment.status === "Transferred") {
+                await TaskAssignmentHistoryModel.updateMany(
+                  {
+                    taskId: taskObjectId,
+                    assignmentId: assignment._id,
+                    employeeId: assignment.employeeId,
+                    status: "Transferred",
+                  },
+                  { $set: { reassignedTo } },
+                );
+              } else {
+                await TaskAssignmentHistoryModel.updateOne(
+                  { _id: matchingHistoryEvent._id },
+                  { $set: { reassignedTo } },
+                );
+              }
             }
           } else {
             await recordAssignmentHistoryEvent({
@@ -955,7 +972,9 @@ export class TaskService {
               performedBy: assignment.reassignedBy,
               actorType: "Admin",
               details: { reconstructed: true, currentStatus: assignment.status },
-              eventKey: `assignment:${String(assignment._id)}:${assignment.status.toLowerCase()}:reconstructed`,
+              eventKey: assignment.status === "Transferred"
+                ? `assignment:${String(assignment._id)}:transferred`
+                : `assignment:${String(assignment._id)}:legacy-reassigned`,
             });
           }
         }
@@ -1360,6 +1379,10 @@ export class TaskService {
       }
 
       const selectedHistoryStatus = selectedIsRetained ? "Reassigned" : "Transferred";
+      // For a transfer, the recipients are exactly the new assignment rows
+      // created from the employee list submitted in this reassignment request.
+      // Re-read those rows from MongoDB so the history stores persisted IDs and
+      // dates, not a reconstructed approximation.
       const recipientAssignmentRows = selectedIsRetained
         ? [{
             _id: selectedAssignment._id,
@@ -1368,7 +1391,10 @@ export class TaskService {
             assignedStartDate: assignedStartDate,
             assignedEndDate: assignedEndDate,
           }]
-        : createdAssignments;
+        : await TaskAssignmentModel.find({
+            _id: { $in: createdAssignments.map((item: any) => item._id) },
+            taskId: objectId(taskId),
+          }).lean();
       if (!selectedIsRetained && recipientAssignmentRows.length === 0) {
         throw new Error("The transfer could not be completed because no recipient assignment was created.");
       }
@@ -1388,6 +1414,10 @@ export class TaskService {
         ? assignedEndDate
         : new Date(oldAssignmentSnapshot.assignedEndDate || task.endDate);
 
+      const transferHistoryEventKey = selectedIsRetained
+        ? `assignment:${String(selectedAssignment._id)}:reassigned:${now.getTime()}`
+        : `assignment:${String(selectedAssignment._id)}:transferred`;
+
       createdHistoryKeys.push(await recordAssignmentHistoryEvent({
         taskId: objectId(taskId),
         assignmentId: selectedAssignment._id,
@@ -1406,7 +1436,24 @@ export class TaskService {
           previousStatus: oldAssignmentSnapshot.status,
           currentStatus: selectedHistoryStatus,
         },
+        eventKey: transferHistoryEventKey,
       }));
+
+      // Older deployments may already have inserted a Transferred event for
+      // this assignment without the recipient array. A given assignment can
+      // only be transferred once, so update every matching event for this
+      // source assignment with the exact recipient list from this operation.
+      if (!selectedIsRetained) {
+        await TaskAssignmentHistoryModel.updateMany(
+          {
+            taskId: objectId(taskId),
+            assignmentId: selectedAssignment._id,
+            employeeId: selectedAssignment.employeeId,
+            status: "Transferred",
+          },
+          { $set: { reassignedTo } },
+        );
+      }
 
       for (const assignment of createdAssignments) {
         createdHistoryKeys.push(await recordAssignmentHistoryEvent({
