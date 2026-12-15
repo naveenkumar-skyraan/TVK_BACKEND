@@ -178,6 +178,97 @@ const recordAssignmentHistoryEvent = async (input: {
   return eventKey;
 };
 
+/**
+ * Reconstruct the recipient snapshot for older Reassigned/Transferred events.
+ * A same-employee Reassigned event points back to its own assignment. A
+ * Transferred event is matched only to assignment rows created by the same
+ * admin for the same task immediately around the transfer timestamp. The
+ * timestamp batch check intentionally avoids guessing when the relationship
+ * cannot be established safely.
+ */
+const buildReassignmentRecipientSnapshots = (
+  sourceAssignment: any,
+  taskAssignments: any[],
+  task: any,
+  transferTimestampOverride?: Date | string,
+): Array<{
+  employeeId: any;
+  assignmentId: any;
+  name?: string | null;
+  assignmentType: "Primary" | "Additional";
+  startDate: Date;
+  endDate: Date;
+}> => {
+  const toSnapshot = (recipient: any) => {
+    const startValue = recipient.assignedStartDate || task?.startDate;
+    const endValue = recipient.assignedEndDate || task?.endDate;
+    if (!startValue || !endValue) return null;
+    const startDate = new Date(startValue);
+    const endDate = new Date(endValue);
+    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return null;
+
+    return {
+      employeeId: recipient.employeeId,
+      assignmentId: recipient._id,
+      ...(recipient.name ? { name: recipient.name } : {}),
+      assignmentType: recipient.assignmentType as "Primary" | "Additional",
+      startDate,
+      endDate,
+    };
+  };
+
+  if (sourceAssignment.status === "Reassigned" && sourceAssignment.isActive === true) {
+    const sameEmployeeRecipient = toSnapshot(sourceAssignment);
+    return sameEmployeeRecipient ? [sameEmployeeRecipient] : [];
+  }
+
+  if (sourceAssignment.status !== "Transferred" || sourceAssignment.isActive !== false) {
+    return [];
+  }
+
+  const transferAtValue = sourceAssignment.reassignedAt || transferTimestampOverride || sourceAssignment.updated_at;
+  const transferAt = transferAtValue ? new Date(transferAtValue).getTime() : NaN;
+  const adminId = sourceAssignment.reassignedBy ? String(sourceAssignment.reassignedBy) : "";
+  if (!Number.isFinite(transferAt) || !adminId) return [];
+
+  const candidateRows = taskAssignments
+    .filter((candidate: any) => {
+      if (String(candidate._id) === String(sourceAssignment._id)) return false;
+      if (String(candidate.taskId) !== String(sourceAssignment.taskId)) return false;
+      if (!candidate.assignedBy || String(candidate.assignedBy) !== adminId) return false;
+      if (!candidate.created_at) return false;
+      const createdAt = new Date(candidate.created_at).getTime();
+      return Number.isFinite(createdAt) && createdAt >= transferAt - 5000 && createdAt <= transferAt + 30000;
+    })
+    .sort((left: any, right: any) =>
+      Math.abs(new Date(left.created_at).getTime() - transferAt) -
+      Math.abs(new Date(right.created_at).getTime() - transferAt)
+    );
+
+  if (!candidateRows.length) return [];
+
+  // The closest newly-created assignment anchors this transfer batch. Other
+  // recipients from the same insertMany operation are created within this
+  // short batch window. Separate, later transfer operations are not included.
+  const closestCreatedAt = new Date(candidateRows[0].created_at).getTime();
+  const closestDelta = Math.abs(closestCreatedAt - transferAt);
+  if (closestDelta > 10000) return [];
+
+  return candidateRows
+    .filter((candidate: any) =>
+      Math.abs(new Date(candidate.created_at).getTime() - closestCreatedAt) <= 2000
+    )
+    .map(toSnapshot)
+    .filter(Boolean) as Array<{
+      employeeId: any;
+      assignmentId: any;
+      name?: string | null;
+      assignmentType: "Primary" | "Additional";
+      startDate: Date;
+      endDate: Date;
+    }>;
+};
+
 export const removeUploadedFiles = (files: Express.Multer.File[] = []): void => {
   for (const file of files) {
     try {
@@ -818,19 +909,49 @@ export class TaskService {
         }
 
         if (["Reassigned", "Transferred"].includes(assignment.status)) {
-          const reassignmentExists = await TaskAssignmentHistoryModel.exists({
+          const matchingHistoryEvents = await TaskAssignmentHistoryModel.find({
             assignmentId: assignment._id,
             status: assignment.status,
-          });
-          if (!reassignmentExists) {
+          }).lean();
+          const latestKnownHistoryEvent = matchingHistoryEvents
+            .slice()
+            .sort((left: any, right: any) =>
+              new Date(right.timestamp).getTime() - new Date(left.timestamp).getTime()
+            )[0];
+          const reassignmentTimestamp = assignment.reassignedAt || latestKnownHistoryEvent?.timestamp || assignment.updated_at || new Date();
+          const matchingHistoryEvent = matchingHistoryEvents
+            .slice()
+            .sort((left: any, right: any) =>
+              Math.abs(new Date(left.timestamp).getTime() - new Date(reassignmentTimestamp).getTime()) -
+              Math.abs(new Date(right.timestamp).getTime() - new Date(reassignmentTimestamp).getTime())
+            )[0];
+          const reassignedTo = buildReassignmentRecipientSnapshots(
+            assignment,
+            assignments as any[],
+            task,
+            reassignmentTimestamp,
+          );
+
+          if (matchingHistoryEvent) {
+            const existingRecipientCount = Array.isArray(matchingHistoryEvent.reassignedTo)
+              ? matchingHistoryEvent.reassignedTo.length
+              : 0;
+            if (reassignedTo.length > existingRecipientCount) {
+              await TaskAssignmentHistoryModel.updateOne(
+                { _id: matchingHistoryEvent._id },
+                { $set: { reassignedTo } },
+              );
+            }
+          } else {
             await recordAssignmentHistoryEvent({
               taskId: taskObjectId,
               assignmentId: assignment._id,
               employeeId: assignment.employeeId,
               status: assignment.status as "Reassigned" | "Transferred",
-              timestamp: assignment.reassignedAt || assignment.updated_at || new Date(),
+              timestamp: reassignmentTimestamp,
               startDate: assignment.assignedStartDate || task.startDate,
               endDate: assignment.assignedEndDate || task.endDate,
+              ...(reassignedTo.length ? { reassignedTo } : {}),
               performedBy: assignment.reassignedBy,
               actorType: "Admin",
               details: { reconstructed: true, currentStatus: assignment.status },
@@ -1248,6 +1369,9 @@ export class TaskService {
             assignedEndDate: assignedEndDate,
           }]
         : createdAssignments;
+      if (!selectedIsRetained && recipientAssignmentRows.length === 0) {
+        throw new Error("The transfer could not be completed because no recipient assignment was created.");
+      }
       const recipientUsers = await getUsersByIds(recipientAssignmentRows.map((item: any) => item.employeeId));
       const reassignedTo = recipientAssignmentRows.map((item: any) => ({
         employeeId: item.employeeId,
