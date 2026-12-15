@@ -1411,6 +1411,52 @@ async function generateSwagger() {
   ensureQueryParameter("/task/user/tasks/{assignmentId}/history", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
   ensureQueryParameter("/task/user/tasks/{assignmentId}/submissions", "get", "cursor", "Opaque cursor returned as pagination.nextCursor. Omit on the first request.");
 
+  // Admin All Tasks uses month/year and search filters, never calendar dateKey.
+  const taskAdminList = generated.paths?.["/task/admin/tasks"]?.get;
+  if (taskAdminList) {
+    taskAdminList.tags = ["Task Admin"];
+    taskAdminList.summary = "Get all tasks with search, month/year filters and cursor pagination";
+    taskAdminList.parameters = [
+      { name: "search", in: "query", required: false, type: "string", example: "road" },
+      { name: "month", in: "query", required: false, type: "integer", example: 12 },
+      { name: "year", in: "query", required: false, type: "integer", example: 2026 },
+      { name: "limit", in: "query", required: false, type: "integer", example: 20 },
+      { name: "cursor", in: "query", required: false, type: "string", example: "" },
+    ];
+    taskAdminList.responses ||= {};
+    taskAdminList.responses["200"] = {
+      description: "All tasks, optionally filtered by title/description search and month/year. Tasks overlapping the selected month are included. Results use cursor pagination.",
+      schema: { type: "object", example: { status: 1, message: "Tasks fetched successfully", data: [{ month: 12, year: 2026, search: "road", tasks: [{ _id: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDateKey: "2026-12-03", endDateKey: "2026-12-10", employeeCount: 2, completedCount: 1, progressStatus: "Incomplete" }], pagination: { limit: 20, nextCursor: null, hasNextPage: false } }] } },
+    };
+    taskAdminList.responses["400"] ||= { description: "Invalid month/year, limit or cursor, or unsupported query parameter." };
+  }
+
+  // Admin task history is one task-level timeline containing employee and admin events.
+  const taskAdminHistoryPath = "/task/admin/tasks/{taskId}/history";
+  generated.paths ||= {};
+  generated.paths[taskAdminHistoryPath] ||= {};
+  generated.paths[taskAdminHistoryPath].get ||= {
+    tags: ["Task Admin"],
+    summary: "Get the complete task lifecycle history for all employees and admins",
+    parameters: [],
+    responses: { "200": { description: "Task lifecycle history with cursor pagination." } },
+    security: [{ BearerAuth: [] }],
+  };
+  const taskAdminHistory = generated.paths[taskAdminHistoryPath].get;
+  taskAdminHistory.tags = ["Task Admin"];
+  taskAdminHistory.summary = "Get the complete task lifecycle history for all employees and admins";
+  taskAdminHistory.parameters = [
+    { name: "taskId", in: "path", required: true, type: "string", example: "64f000000000000000000010" },
+    { name: "limit", in: "query", required: false, type: "integer", example: 10 },
+    { name: "cursor", in: "query", required: false, type: "string", example: "" },
+  ];
+  taskAdminHistory.responses ||= {};
+  taskAdminHistory.responses["200"] = {
+    description: "Complete task timeline newest first. Includes task creation/edits, assignment, employee start/submission, admin review, reassignment/transfer and final task completion. Timestamps and dates are Unix milliseconds. Each event identifies the employee and the user/system that performed it.",
+    schema: { type: "object", example: { status: 1, message: "Task history fetched successfully", data: [{ task: { taskId: "64f000000000000000000010", title: "Repair damaged road", description: "Inspect and repair the damaged road.", startDate: 1796256000000, endDate: 1796860800000, startDateKey: "2026-12-03", endDateKey: "2026-12-10", createdBy: { userId: "64f000000000000000000005", name: "Admin User" } }, history: [{ _id: "64f000000000000000000100", status: "Task Completed", timestamp: 1796860800000, assignmentId: null, employeeId: null, employee: null, actorType: "Admin", performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" }, details: { employeeCount: 2, completedCount: 2 } }, { _id: "64f000000000000000000101", status: "Completed", timestamp: 1796860800000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "Admin", performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" }, details: { submissionId: "64f000000000000000000031", version: 1, reviewAction: "Approved" } }, { _id: "64f000000000000000000102", status: "Submitted", timestamp: 1796774400000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "Employee", performedBy: { userId: "64f000000000000000000001", name: "Karthi", role: "User" }, details: { submissionId: "64f000000000000000000031", version: 1, completionDescription: "The road repair is completed." } }, { _id: "64f000000000000000000103", status: "In Progress", timestamp: 1796256000000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "System", performedBy: { userId: null, name: "System", role: "System" }, startDate: 1796256000000, endDate: 1796860800000 }, { _id: "64f000000000000000000104", status: "Assigned", timestamp: 1796169600000, assignmentId: "64f000000000000000000020", employeeId: "64f000000000000000000001", employee: { employeeId: "64f000000000000000000001", name: "Karthi", assignmentType: "Primary" }, actorType: "Admin", performedBy: { userId: "64f000000000000000000005", name: "Admin User", role: "Admin" }, startDate: 1796256000000, endDate: 1796860800000 }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } },
+  };
+  taskAdminHistory.responses["400"] ||= { description: "Invalid task ID, limit or cursor." };
+
   // Media/document preview endpoints stream the binary body; they do not return JSON.
   const binaryResponses = [
     { path: "/task/documents/{documentId}", method: "get", produces: ["application/pdf", "image/jpeg", "image/png"], description: "Returns the authorized task document bytes inline by default; set download=true to request attachment download." },

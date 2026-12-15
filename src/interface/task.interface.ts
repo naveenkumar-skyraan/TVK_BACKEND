@@ -70,9 +70,9 @@ export interface ITaskSubmission {
 
 export interface ITaskAssignmentHistory {
   taskId: Types.ObjectId;
-  assignmentId: Types.ObjectId;
-  employeeId: Types.ObjectId;
-  status: "Assigned" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed";
+  assignmentId?: Types.ObjectId;
+  employeeId?: Types.ObjectId;
+  status: "Task Created" | "Task Updated" | "Assigned" | "In Progress" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed" | "Task Completed";
   timestamp: Date;
   startDate?: Date;
   endDate?: Date;
@@ -86,6 +86,8 @@ export interface ITaskAssignmentHistory {
   }>;
   reason?: string;
   performedBy?: Types.ObjectId;
+  actorType?: "Admin" | "Employee" | "System";
+  details?: Record<string, unknown>;
   sourceId?: Types.ObjectId;
   eventKey: string;
 }

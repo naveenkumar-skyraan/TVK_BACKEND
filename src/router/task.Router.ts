@@ -92,6 +92,21 @@ taskRouter.get(
 );
 
 taskRouter.get(
+  "/admin/tasks/all",
+  /* #swagger.tags = ['Task Admin'] */
+  /* #swagger.summary = 'Get all tasks with search, month/year filters and cursor pagination' */
+  /* #swagger.parameters['search'] = { in: 'query', required: false, type: 'string', example: 'road' } */
+  /* #swagger.parameters['month'] = { in: 'query', required: false, type: 'integer', example: 12, description: 'Month number from 1 to 12. Send together with year.' } */
+  /* #swagger.parameters['year'] = { in: 'query', required: false, type: 'integer', example: 2026, description: 'Four-digit year. Send together with month.' } */
+  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', example: 20 } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string', description: 'Opaque cursor returned by pagination.nextCursor. Omit on the first request.' } */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  taskController.listAllAdminTasks
+);
+
+taskRouter.get(
   "/admin/tasks/:taskId",
   /* #swagger.tags = ['Task Admin'] */
   /* #swagger.summary = 'Get task details with primary/additional employee IDs and names' */
@@ -101,6 +116,19 @@ taskRouter.get(
   authClass.authMiddelware,
   requireTaskAdmin,
   taskController.getAdminTask
+);
+
+taskRouter.get(
+  "/admin/tasks/:taskId/history",
+  /* #swagger.tags = ['Task Admin'] */
+  /* #swagger.summary = 'Get the complete task lifecycle history for all employees and admins' */
+  /* #swagger.parameters['taskId'] = { in: 'path', required: true, type: 'string', default: '64f000000000000000000010' } */
+  /* #swagger.parameters['limit'] = { in: 'query', required: false, type: 'integer', default: 10 } */
+  /* #swagger.parameters['cursor'] = { in: 'query', required: false, type: 'string' } */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  authClass.authMiddelware,
+  requireTaskAdmin,
+  taskController.getAdminTaskHistory
 );
 
 taskRouter.put(

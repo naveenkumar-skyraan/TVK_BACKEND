@@ -2490,6 +2490,104 @@
         ]
       }
     },
+    "/task/admin/tasks/all": {
+      "get": {
+        "tags": [
+          "Task Admin"
+        ],
+        "summary": "Get all tasks with search, month/year filters and cursor pagination",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": "road"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 12
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 2026
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 20
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All tasks, optionally filtered by title/description search and task start month/year. Results use cursor pagination.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Tasks fetched successfully",
+                "data": [
+                  {
+                    "month": 12,
+                    "year": 2026,
+                    "search": "road",
+                    "tasks": [
+                      {
+                        "_id": "64f000000000000000000010",
+                        "title": "Repair damaged road",
+                        "description": "Inspect and repair the damaged road.",
+                        "startDateKey": "2026-12-03",
+                        "endDateKey": "2026-12-10",
+                        "employeeCount": 2,
+                        "completedCount": 1,
+                        "progressStatus": "Incomplete"
+                      }
+                    ],
+                    "pagination": {
+                      "limit": 20,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid month/year, limit or cursor, or unsupported query parameter."
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
     "/task/admin/tasks/{taskId}": {
       "get": {
         "tags": [
@@ -2756,6 +2854,194 @@
           },
           "400": {
             "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/task/admin/tasks/{taskId}/history": {
+      "get": {
+        "tags": [
+          "Task Admin"
+        ],
+        "summary": "Get the complete task lifecycle history for all employees and admins",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "example": "64f000000000000000000010"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 10
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": ""
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete task timeline newest first. Includes task creation/edits, assignment, employee start/submission, admin review, reassignment/transfer and final task completion. Timestamps and dates are Unix milliseconds. Each event identifies the employee and the user/system that performed it.",
+            "schema": {
+              "type": "object",
+              "example": {
+                "status": 1,
+                "message": "Task history fetched successfully",
+                "data": [
+                  {
+                    "task": {
+                      "taskId": "64f000000000000000000010",
+                      "title": "Repair damaged road",
+                      "description": "Inspect and repair the damaged road.",
+                      "startDate": 1796256000000,
+                      "endDate": 1796860800000,
+                      "startDateKey": "2026-12-03",
+                      "endDateKey": "2026-12-10",
+                      "createdBy": {
+                        "userId": "64f000000000000000000005",
+                        "name": "Admin User"
+                      }
+                    },
+                    "history": [
+                      {
+                        "_id": "64f000000000000000000100",
+                        "status": "Task Completed",
+                        "timestamp": 1796860800000,
+                        "assignmentId": null,
+                        "employeeId": null,
+                        "employee": null,
+                        "actorType": "Admin",
+                        "performedBy": {
+                          "userId": "64f000000000000000000005",
+                          "name": "Admin User",
+                          "role": "Admin"
+                        },
+                        "details": {
+                          "employeeCount": 2,
+                          "completedCount": 2
+                        }
+                      },
+                      {
+                        "_id": "64f000000000000000000101",
+                        "status": "Completed",
+                        "timestamp": 1796860800000,
+                        "assignmentId": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "employee": {
+                          "employeeId": "64f000000000000000000001",
+                          "name": "Karthi",
+                          "assignmentType": "Primary"
+                        },
+                        "actorType": "Admin",
+                        "performedBy": {
+                          "userId": "64f000000000000000000005",
+                          "name": "Admin User",
+                          "role": "Admin"
+                        },
+                        "details": {
+                          "submissionId": "64f000000000000000000031",
+                          "version": 1,
+                          "reviewAction": "Approved"
+                        }
+                      },
+                      {
+                        "_id": "64f000000000000000000102",
+                        "status": "Submitted",
+                        "timestamp": 1796774400000,
+                        "assignmentId": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "employee": {
+                          "employeeId": "64f000000000000000000001",
+                          "name": "Karthi",
+                          "assignmentType": "Primary"
+                        },
+                        "actorType": "Employee",
+                        "performedBy": {
+                          "userId": "64f000000000000000000001",
+                          "name": "Karthi",
+                          "role": "User"
+                        },
+                        "details": {
+                          "submissionId": "64f000000000000000000031",
+                          "version": 1,
+                          "completionDescription": "The road repair is completed."
+                        }
+                      },
+                      {
+                        "_id": "64f000000000000000000103",
+                        "status": "In Progress",
+                        "timestamp": 1796256000000,
+                        "assignmentId": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "employee": {
+                          "employeeId": "64f000000000000000000001",
+                          "name": "Karthi",
+                          "assignmentType": "Primary"
+                        },
+                        "actorType": "System",
+                        "performedBy": {
+                          "userId": null,
+                          "name": "System",
+                          "role": "System"
+                        },
+                        "startDate": 1796256000000,
+                        "endDate": 1796860800000
+                      },
+                      {
+                        "_id": "64f000000000000000000104",
+                        "status": "Assigned",
+                        "timestamp": 1796169600000,
+                        "assignmentId": "64f000000000000000000020",
+                        "employeeId": "64f000000000000000000001",
+                        "employee": {
+                          "employeeId": "64f000000000000000000001",
+                          "name": "Karthi",
+                          "assignmentType": "Primary"
+                        },
+                        "actorType": "Admin",
+                        "performedBy": {
+                          "userId": "64f000000000000000000005",
+                          "name": "Admin User",
+                          "role": "Admin"
+                        },
+                        "startDate": 1796256000000,
+                        "endDate": 1796860800000
+                      }
+                    ],
+                    "pagination": {
+                      "limit": 10,
+                      "nextCursor": null,
+                      "hasNextPage": false
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid task ID, limit or cursor."
           },
           "403": {
             "description": "Forbidden"
@@ -4829,14 +5115,11 @@
             "schema": {
               "type": "object",
               "required": [
+                "dateKey",
                 "description"
               ],
               "properties": {
                 "dateKey": {
-                  "type": "string",
-                  "example": "2026-12-01"
-                },
-                "date": {
                   "type": "string",
                   "example": "2026-12-01"
                 },
@@ -4850,7 +5133,7 @@
                 }
               }
             },
-            "description": "Provide either dateKey or date in YYYY-MM-DD format. description is required; title is optional."
+            "description": "dateKey must be in YYYY-MM-DD format. description is required; title is optional."
           }
         ],
         "responses": {
@@ -4939,11 +5222,8 @@
               "properties": {
                 "dateKey": {
                   "type": "string",
-                  "example": "2026-12-01"
-                },
-                "date": {
-                  "type": "string",
-                  "example": "2026-12-01"
+                  "example": "2026-12-01",
+                  "description": "Exact date filter in YYYY-MM-DD format."
                 },
                 "year": {
                   "type": "integer",
@@ -4964,7 +5244,7 @@
                 }
               }
             },
-            "description": "Filter by dateKey/date, or by year and month. Pass the returned nextCursor as cursor to load the next 10 notes."
+            "description": "Use dateKey for an exact date. Otherwise, provide both month and year for monthly filtering. Search and cursor are optional."
           }
         ],
         "responses": {
@@ -5179,10 +5459,6 @@
                   "type": "string",
                   "example": "2026-12-02"
                 },
-                "date": {
-                  "type": "string",
-                  "example": "2026-12-02"
-                },
                 "title": {
                   "type": "string",
                   "example": "Updated title"
@@ -5193,7 +5469,7 @@
                 }
               }
             },
-            "description": "noteId is required. Provide at least one field to update: dateKey/date, title or description."
+            "description": "noteId is required. Provide at least one field to update: dateKey, title or description."
           }
         ],
         "responses": {

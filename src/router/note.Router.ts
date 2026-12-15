@@ -34,7 +34,7 @@ noteRouter.post(
   /* #swagger.summary = 'List the authenticated employee personal notes using cursor pagination' */
   /* #swagger.responses[200] = { description: 'Paginated notes owned by the authenticated employee.', schema: { type: 'object', example: { status: 1, message: 'Notes fetched successfully', data: [{ notes: [{ _id: '64f000000000000000000001', dateKey: '2026-12-01', title: 'Electricity Problem', description: 'Road damaged near school.' }], pagination: { limit: 10, nextCursor: null, hasNextPage: false } }] } } } */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { year: 2026, month: 12, search: 'electricity', cursor: null } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { dateKey: '2026-12-01', year: 2026, month: 12, search: 'electricity', cursor: null } } */
   authClass.authMiddelware,
   requireTaskEmployee,
   controller.list

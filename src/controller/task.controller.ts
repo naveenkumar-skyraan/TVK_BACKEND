@@ -60,8 +60,45 @@ export class TaskController {
     return res.status(result.status ? 200 : 400).json(result);
   };
 
+  // Existing calendar endpoint: preserve the required dateKey-based behaviour.
   listAdminTasks: RequestHandler = async (req, res) => {
     const result = await this.taskService.listAdminTasks(req.query);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  // Separate All Task screen: search + optional month/year + cursor pagination.
+  listAllAdminTasks: RequestHandler = async (req, res) => {
+    const allowedFields = new Set(["search", "month", "year", "limit", "cursor"]);
+    const unsupportedFields = Object.keys(req.query || {}).filter((field) => !allowedFields.has(field));
+    if (unsupportedFields.length) {
+      return res.status(400).json({
+        status: 0,
+        message: `Unsupported query parameter(s): ${unsupportedFields.join(", ")}. Allowed parameters: search, month, year, limit, cursor.`,
+        data: [],
+      });
+    }
+
+    const nonStringFields = Object.entries(req.query || {})
+      .filter(([, value]) => value !== undefined && typeof value !== "string")
+      .map(([field]) => field);
+    if (nonStringFields.length) {
+      return res.status(400).json({
+        status: 0,
+        message: `Each query parameter must be supplied once as a single value: ${nonStringFields.join(", ")}.`,
+        data: [],
+      });
+    }
+
+    const result = await this.taskService.listAllAdminTasks(req.query);
+    return res.status(result.status ? 200 : 400).json(result);
+  };
+
+  getAdminTaskHistory: RequestHandler = async (req, res) => {
+    const result = await this.taskService.listAdminTaskHistory(
+      req.params.taskId,
+      req.query.cursor ? String(req.query.cursor) : undefined,
+      req.query.limit,
+    );
     return res.status(result.status ? 200 : 400).json(result);
   };
 

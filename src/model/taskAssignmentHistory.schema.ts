@@ -1,12 +1,16 @@
 import mongoose, { Schema } from "mongoose";
 
 export type TaskAssignmentHistoryStatus =
+  | "Task Created"
+  | "Task Updated"
   | "Assigned"
+  | "In Progress"
   | "Submitted"
   | "Rejected"
   | "Reassigned"
   | "Transferred"
-  | "Completed";
+  | "Completed"
+  | "Task Completed";
 
 const reassignedToSchema = new Schema(
   {
@@ -23,11 +27,11 @@ const reassignedToSchema = new Schema(
 const taskAssignmentHistorySchema = new Schema(
   {
     taskId: { type: Schema.Types.ObjectId, required: true, index: true, ref: "Task" },
-    assignmentId: { type: Schema.Types.ObjectId, required: true, index: true, ref: "TaskAssignment" },
-    employeeId: { type: Schema.Types.ObjectId, required: true, index: true, ref: "users" },
+    assignmentId: { type: Schema.Types.ObjectId, required: false, index: true, ref: "TaskAssignment" },
+    employeeId: { type: Schema.Types.ObjectId, required: false, index: true, ref: "users" },
     status: {
       type: String,
-      enum: ["Assigned", "Submitted", "Rejected", "Reassigned", "Transferred", "Completed"],
+      enum: ["Task Created", "Task Updated", "Assigned", "In Progress", "Submitted", "Rejected", "Reassigned", "Transferred", "Completed", "Task Completed"],
       required: true,
     },
     timestamp: { type: Date, required: true, default: Date.now },
@@ -38,6 +42,8 @@ const taskAssignmentHistorySchema = new Schema(
     reassignedTo: { type: [reassignedToSchema], default: undefined },
     reason: { type: String, trim: true, maxlength: 1000 },
     performedBy: { type: Schema.Types.ObjectId, ref: "users" },
+    actorType: { type: String, enum: ["Admin", "Employee", "System"] },
+    details: { type: Schema.Types.Mixed },
     sourceId: { type: Schema.Types.ObjectId },
     eventKey: { type: String, required: true, unique: true },
   },

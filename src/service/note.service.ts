@@ -35,7 +35,7 @@ const sanitizeNote = (note: any) => {
 export class NoteService {
   async create(employeeId: string, input: any): Promise<any> {
     try {
-      const dateKey = String(input?.dateKey || input?.date || "");
+      const dateKey = String(input?.dateKey || "");
       const title = String(input?.title || "").trim();
       const description = String(input?.description || "").trim();
       if (!isValidDateKey(dateKey)) return failure("A valid note date in YYYY-MM-DD format is required");
@@ -59,7 +59,18 @@ export class NoteService {
     try {
       const limit = 10;
       const query: any = { employeeId: objectId(employeeId) };
-      if (filters.year !== undefined || filters.month !== undefined) {
+      // Exact-date filtering uses dateKey only. Do not accept the legacy `date` alias.
+      // When dateKey is not supplied, the existing month/year filter remains available.
+      if (filters.dateKey !== undefined) {
+        const dateKey = String(filters.dateKey);
+        if (!isValidDateKey(dateKey)) {
+          return failure("Provide a valid dateKey in YYYY-MM-DD format");
+        }
+        if (filters.year !== undefined || filters.month !== undefined) {
+          return failure("Use either dateKey or month and year for notes filtering");
+        }
+        query.dateKey = dateKey;
+      } else if (filters.year !== undefined || filters.month !== undefined) {
         const year = Number(filters.year);
         const month = Number(filters.month);
         if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
@@ -120,8 +131,8 @@ export class NoteService {
       const setFields: any = {};
       const unsetFields: any = {};
 
-      if (input?.dateKey !== undefined || input?.date !== undefined) {
-        const dateKey = String(input.dateKey ?? input.date);
+      if (input?.dateKey !== undefined) {
+        const dateKey = String(input.dateKey);
         if (!isValidDateKey(dateKey)) return failure("Provide a valid note date in YYYY-MM-DD format");
         setFields.dateKey = dateKey;
       }
