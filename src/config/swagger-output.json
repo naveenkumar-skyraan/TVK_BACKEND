@@ -2137,7 +2137,13 @@
                     "Today",
                     "Completed",
                     "Upcoming",
-                    "Rejected"
+                    "Pending",
+                    "In Progress",
+                    "Submitted",
+                    "Rejected",
+                    "Reassigned",
+                    "Transferred",
+                    "History"
                   ],
                   "example": "All",
                   "description": "Profile-page task dropdown filter. Defaults to All."
@@ -2178,6 +2184,7 @@
                       "completedCount": 1,
                       "statusCounts": {
                         "Upcoming": 0,
+                        "Pending": 0,
                         "In Progress": 1,
                         "Submitted": 0,
                         "Rejected": 0,
@@ -2429,31 +2436,47 @@
         "tags": [
           "Task Admin"
         ],
-        "summary": "List tasks for the selected calendar date with cursor pagination",
+        "summary": "Get all tasks with search, month/year filters and cursor pagination",
         "parameters": [
           {
-            "name": "dateKey",
-            "in": "query",
-            "required": true,
-            "type": "string",
-            "description": "Required selected calendar date in IST (YYYY-MM-DD). Tasks spanning this date are returned; no default date is applied."
-          },
-          {
-            "name": "cursor",
+            "name": "search",
             "in": "query",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "example": "road"
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 12
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "example": 2026
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
-            "type": "integer"
+            "type": "integer",
+            "example": 20
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "example": ""
           }
         ],
         "responses": {
           "200": {
-            "description": "Admin task list for the selected calendar date, with active employee counts, admin-approved completion counts and cursor pagination.",
+            "description": "All tasks, optionally filtered by title/description search and month/year. Tasks overlapping the selected month are included. Results use cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -2461,8 +2484,21 @@
                 "message": "Tasks fetched successfully",
                 "data": [
                   {
-                    "dateKey": "2026-12-05",
-                    "tasks": [],
+                    "month": 12,
+                    "year": 2026,
+                    "search": "road",
+                    "tasks": [
+                      {
+                        "_id": "64f000000000000000000010",
+                        "title": "Repair damaged road",
+                        "description": "Inspect and repair the damaged road.",
+                        "startDateKey": "2026-12-03",
+                        "endDateKey": "2026-12-10",
+                        "employeeCount": 2,
+                        "completedCount": 1,
+                        "progressStatus": "Incomplete"
+                      }
+                    ],
                     "pagination": {
                       "limit": 20,
                       "nextCursor": null,
@@ -2472,6 +2508,9 @@
                 ]
               }
             }
+          },
+          "400": {
+            "description": "Invalid month/year, limit or cursor, or unsupported query parameter."
           },
           "403": {
             "description": "Forbidden"
@@ -2529,48 +2568,10 @@
             "name": "cursor",
             "in": "query",
             "required": false,
-            "type": "string",
-            "example": ""
+            "type": "string"
           }
         ],
         "responses": {
-          "200": {
-            "description": "All tasks, optionally filtered by title/description search and task start month/year. Results use cursor pagination.",
-            "schema": {
-              "type": "object",
-              "example": {
-                "status": 1,
-                "message": "Tasks fetched successfully",
-                "data": [
-                  {
-                    "month": 12,
-                    "year": 2026,
-                    "search": "road",
-                    "tasks": [
-                      {
-                        "_id": "64f000000000000000000010",
-                        "title": "Repair damaged road",
-                        "description": "Inspect and repair the damaged road.",
-                        "startDateKey": "2026-12-03",
-                        "endDateKey": "2026-12-10",
-                        "employeeCount": 2,
-                        "completedCount": 1,
-                        "progressStatus": "Incomplete"
-                      }
-                    ],
-                    "pagination": {
-                      "limit": 20,
-                      "nextCursor": null,
-                      "hasNextPage": false
-                    }
-                  }
-                ]
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid month/year, limit or cursor, or unsupported query parameter."
-          },
           "403": {
             "description": "Forbidden"
           },
@@ -2678,6 +2679,7 @@
                     "completedCount": 1,
                     "statusCounts": {
                       "Upcoming": 0,
+                      "Pending": 0,
                       "In Progress": 1,
                       "Submitted": 0,
                       "Rejected": 0,
@@ -4353,8 +4355,7 @@
                     "properties": {
                       "pointId": {
                         "type": "string",
-                        "example": "point-001",
-                        "description": "Generate once and reuse unchanged for every retry of this GPS point."
+                        "example": "point-001"
                       },
                       "sequence": {
                         "type": "number",
@@ -4362,8 +4363,7 @@
                       },
                       "capturedAt": {
                         "type": "number",
-                        "example": 1796634030000,
-                        "description": "Original device capture time in Unix milliseconds, not upload time. Completed sessions accept delayed uploads any time later, provided the original timestamp is within the session window (with a 2-minute tolerance before startedAt)."
+                        "example": 1796634030000
                       },
                       "latitude": {
                         "type": "number",
@@ -4393,17 +4393,8 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Batch processed. The response distinguishes inserted, duplicate and rejected records. A completed session may receive late offline data captured before or at session endedAt.",
+            "description": "Accepts GPS points for active or completed tracking sessions. A completed session accepts delayed offline points even hours or days after endedAt, provided capturedAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. pointId must remain stable across retries.",
             "schema": {
               "type": "object",
               "example": {
@@ -4432,14 +4423,22 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Accepts GPS points for active or completed tracking sessions. A completed session accepts delayed offline points even hours or days after endedAt, provided capturedAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. pointId must remain stable across retries."
+        ]
       }
     },
     "/attendance/user/tracking/events/batch": {
@@ -4467,8 +4466,7 @@
                     "properties": {
                       "eventId": {
                         "type": "string",
-                        "example": "event-001",
-                        "description": "Generate once and reuse unchanged for every retry of this event."
+                        "example": "event-001"
                       },
                       "eventType": {
                         "type": "string",
@@ -4480,8 +4478,7 @@
                       },
                       "occurredAt": {
                         "type": "number",
-                        "example": 1796634030000,
-                        "description": "Original device event occurrence time in Unix milliseconds, not upload time. Completed sessions accept delayed uploads any time later, provided the original timestamp is within the session window (with a 2-minute tolerance before startedAt)."
+                        "example": 1796634030000
                       },
                       "tripId": {
                         "type": "string",
@@ -4503,17 +4500,8 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Batch processed. The response distinguishes inserted, duplicate and rejected records. A completed session may receive late offline data captured before or at session endedAt.",
+            "description": "Accepts tracking events for active or completed tracking sessions. A completed session accepts delayed offline events even hours or days after endedAt, provided occurredAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. eventId and visitId/tripId must remain stable across retries.",
             "schema": {
               "type": "object",
               "example": {
@@ -4542,14 +4530,22 @@
                 ]
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
           {
             "BearerAuth": []
           }
-        ],
-        "description": "Accepts tracking events for active or completed tracking sessions. A completed session accepts delayed offline events even hours or days after endedAt, provided occurredAt is not later than endedAt and is not earlier than startedAt minus the 2-minute clock-skew tolerance. Upload time does not determine eligibility. The batch is partially accepted: inspect rejected[] and retry only rejected records after correction. eventId and visitId/tripId must remain stable across retries."
+        ]
       }
     },
     "/attendance/admin/list": {
@@ -4955,7 +4951,7 @@
         "tags": [
           "Tracking Admin"
         ],
-        "summary": "Get an employee tracking day summary, current status and timeline cards",
+        "summary": "Get one employee tracking day summary, current status and timeline cards",
         "parameters": [
           {
             "name": "body",
@@ -4977,17 +4973,8 @@
           }
         ],
         "responses": {
-          "403": {
-            "description": "Forbidden"
-          },
-          "500": {
-            "description": "Internal Server Error"
-          },
-          "503": {
-            "description": "Service Unavailable"
-          },
           "200": {
-            "description": "Employee tracking day history with current status, summary and chronological clock-in, clock-out, spot, visit and trip cards.",
+            "description": "Employee tracking day history with current status, summary and chronological clock-in, clock-out, spot, visit and trip cards. routePoints are embedded inside trip cards.",
             "schema": {
               "type": "object",
               "example": {
@@ -5081,6 +5068,15 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "500": {
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -5104,11 +5100,14 @@
             "schema": {
               "type": "object",
               "required": [
-                "dateKey",
                 "description"
               ],
               "properties": {
                 "dateKey": {
+                  "type": "string",
+                  "example": "2026-12-01"
+                },
+                "date": {
                   "type": "string",
                   "example": "2026-12-01"
                 },
@@ -5122,7 +5121,7 @@
                 }
               }
             },
-            "description": "dateKey must be in YYYY-MM-DD format. description is required; title is optional."
+            "description": "Provide either dateKey or date in YYYY-MM-DD format. description is required; title is optional."
           }
         ],
         "responses": {
@@ -5211,8 +5210,11 @@
               "properties": {
                 "dateKey": {
                   "type": "string",
-                  "example": "2026-12-01",
-                  "description": "Exact date filter in YYYY-MM-DD format."
+                  "example": "2026-12-01"
+                },
+                "date": {
+                  "type": "string",
+                  "example": "2026-12-01"
                 },
                 "year": {
                   "type": "integer",
@@ -5233,7 +5235,7 @@
                 }
               }
             },
-            "description": "Use dateKey for an exact date. Otherwise, provide both month and year for monthly filtering. Search and cursor are optional."
+            "description": "Filter by dateKey/date, or by year and month. Pass the returned nextCursor as cursor to load the next 10 notes."
           }
         ],
         "responses": {
@@ -5448,6 +5450,10 @@
                   "type": "string",
                   "example": "2026-12-02"
                 },
+                "date": {
+                  "type": "string",
+                  "example": "2026-12-02"
+                },
                 "title": {
                   "type": "string",
                   "example": "Updated title"
@@ -5458,7 +5464,7 @@
                 }
               }
             },
-            "description": "noteId is required. Provide at least one field to update: dateKey, title or description."
+            "description": "noteId is required. Provide at least one field to update: dateKey/date, title or description."
           }
         ],
         "responses": {

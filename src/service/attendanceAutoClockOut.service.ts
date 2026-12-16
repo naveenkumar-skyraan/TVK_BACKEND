@@ -4,6 +4,7 @@ import { AttendanceTrackingSessionModel } from "../model/attendanceTrackingSessi
 import { attendanceTrackingDatabaseInitialized } from "../db/attendanceTrackingDatabase.js";
 import { AttendancePolicyService } from "./attendancePolicy.service.js";
 import { getIstTimestampForDateTime } from "../helper/istDate.js";
+import { reconcileTaskAssignmentCutoffs } from "./taskAssignmentCutoff.service.js";
 
 const policyService = new AttendancePolicyService();
 let schedulerHandle: ReturnType<typeof setInterval> | null = null;
@@ -96,9 +97,10 @@ export class AttendanceAutoClockOutService {
         try {
           await closeRecordAtShiftEnd(record, now);
         } catch (error: any) {
-          
+          console.error("Attendance auto clock-out reconciliation failed:", error?.message || error);
         }
       }
+      await reconcileTaskAssignmentCutoffs();
     } catch (error: any) {
       
     } finally {
@@ -116,6 +118,7 @@ export const startAttendanceAutoClockOutScheduler = (): void => {
   if (schedulerHandle) return;
   const service = new AttendanceAutoClockOutService();
   void service.reconcileAllOverdueSessions();
+  void reconcileTaskAssignmentCutoffs();
   schedulerHandle = setInterval(() => {
     void service.reconcileAllOverdueSessions();
   }, 15_000);

@@ -7,12 +7,14 @@ import { TaskAssignmentModel } from "../model/taskAssignment.schema.js";
 import { TaskSubmissionModel } from "../model/taskSubmission.schema.js";
 import { TaskAssignmentHistoryModel } from "../model/taskAssignmentHistory.schema.js";
 import { TaskNotificationModel } from "../model/taskNotification.schema.js";
+import { AttendanceModel } from "../model/attendance.schema.js";
 import panjayathSchema from "../model/panjayath.schema.js";
 import constituencySchema from "../model/constituency.schema.js";
 import districtSchema from "../model/district.schema.js";
 import { isValidDateKey, taskDateToIstDateKey } from "../helper/istDate.js";
 import { getApiBaseUrl } from "../helper/apiBaseUrl.js";
 import { decodeListCursor, encodeListCursor } from "../helper/cursorPagination.js";
+import { reconcileTaskAssignmentCutoffs } from "./taskAssignmentCutoff.service.js";
 
 const isValidId = (id: string): boolean => mongoose.Types.ObjectId.isValid(id);
 const objectId = (id: string): mongoose.Types.ObjectId => new mongoose.Types.ObjectId(id);
@@ -133,7 +135,7 @@ const recordAssignmentHistoryEvent = async (input: {
   taskId: any;
   assignmentId?: any;
   employeeId?: any;
-  status: "Task Created" | "Task Updated" | "Assigned" | "In Progress" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed" | "Task Completed";
+  status: "Task Created" | "Task Updated" | "Assigned" | "In Progress" | "Pending" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed" | "Task Completed";
   timestamp?: Date;
   startDate?: Date;
   endDate?: Date;
@@ -145,6 +147,7 @@ const recordAssignmentHistoryEvent = async (input: {
     startDate: Date;
     endDate: Date;
   }>;
+  employees?: Array<{ employeeId: any; assignmentId: any; name?: string | null; assignmentType: "Primary" | "Additional" }>;
   reassignedTo?: Array<{
     employeeId: any;
     assignmentId: any;
@@ -182,10 +185,11 @@ const recordAssignmentHistoryEvent = async (input: {
   // Recipient snapshots are authoritative data from the reassignment operation.
   // Unlike the rest of the event's initial fields, they must also repair an
   // existing event created earlier without reassignedTo.
-  if (input.assignedTo !== undefined || input.reassignedTo !== undefined) {
+  if (input.assignedTo !== undefined || input.reassignedTo !== undefined || input.employees !== undefined) {
     update.$set = {
       ...(input.assignedTo !== undefined ? { assignedTo: input.assignedTo } : {}),
       ...(input.reassignedTo !== undefined ? { reassignedTo: input.reassignedTo } : {}),
+      ...(input.employees !== undefined ? { employees: input.employees } : {}),
     };
   }
 
@@ -352,34 +356,58 @@ const buildAssignmentSnapshots = async (
 
 const transitionStartedAssignments = async (startedRows: any[]): Promise<void> => {
   for (const row of startedRows) {
+    if (row.status !== "Upcoming") continue;
+    const startDate = row.assignedStartDate || row.startedTask?.startDate;
+    const startDateKey = row.assignedStartDateKey || row.startedTask?.startDateKey || (startDate ? taskDateToIstDateKey(new Date(startDate)) : null);
+    if (!startDateKey) continue;
+    const attendanceRows = await AttendanceModel.find({
+      employeeId: row.employeeId,
+      dateKey: { $gte: startDateKey, $lte: currentTaskDateKey() },
+    }).select("dateKey sessions").sort({ dateKey: 1 }).lean() as any[];
+    const firstClockInAt = attendanceRows
+      .flatMap((attendance: any) => (attendance.sessions || []).map((session: any) => Number(session.clockInAt) || 0))
+      .filter((value: number) => value > 0 && (!row.created_at || value >= new Date(row.created_at).getTime()))
+      .sort((a: number, b: number) => a - b)[0];
+    if (!firstClockInAt) continue;
     const assignment = await TaskAssignmentModel.findOneAndUpdate(
       { _id: row._id, status: "Upcoming", isActive: true },
       { $set: { status: "In Progress" } },
       { new: true },
     ).lean();
     if (!assignment) continue;
-
-    const startDate = assignment.assignedStartDate || row.startedTask?.startDate || undefined;
-    const endDate = assignment.assignedEndDate || row.startedTask?.endDate || undefined;
+    const start = assignment.assignedStartDate || row.startedTask?.startDate || undefined;
+    const end = assignment.assignedEndDate || row.startedTask?.endDate || undefined;
     await recordAssignmentHistoryEvent({
       taskId: assignment.taskId,
       assignmentId: assignment._id,
       employeeId: assignment.employeeId,
       status: "In Progress",
-      timestamp: startDate ? new Date(startDate) : new Date(),
-      ...(startDate ? { startDate: new Date(startDate) } : {}),
-      ...(endDate ? { endDate: new Date(endDate) } : {}),
+      timestamp: new Date(firstClockInAt),
+      ...(start ? { startDate: new Date(start) } : {}),
+      ...(end ? { endDate: new Date(end) } : {}),
       actorType: "System",
-      details: { previousStatus: "Upcoming", currentStatus: "In Progress", trigger: "scheduled_start_date" },
+      details: { previousStatus: "Upcoming", currentStatus: "In Progress", trigger: "first_clock_in", clockInAt: firstClockInAt },
       eventKey: `assignment:${String(assignment._id)}:started`,
+    });
+    const taskAssignments = await TaskAssignmentModel.find({ taskId: assignment.taskId, isActive: true, status: "In Progress" }).lean();
+    const users = await getUsersByIds(taskAssignments.map((item: any) => item.employeeId));
+    await recordAssignmentHistoryEvent({
+      taskId: assignment.taskId,
+      status: "In Progress",
+      timestamp: new Date(firstClockInAt),
+      employees: taskAssignments.map((item: any) => ({ employeeId: item.employeeId, assignmentId: item._id, name: users.get(String(item.employeeId))?.name || null, assignmentType: item.assignmentType })),
+      actorType: "System",
+      details: { employeeCount: taskAssignments.length, trigger: "first_clock_in" },
+      eventKey: `task:${String(assignment.taskId)}:in-progress`,
     });
   }
 };
 
 const refreshStartedAssignments = async (employeeId: string): Promise<void> => {
+  await reconcileTaskAssignmentCutoffs();
   const todayKey = currentTaskDateKey();
   const startedRows = await TaskAssignmentModel.aggregate([
-    { $match: { employeeId: objectId(employeeId), isActive: true, status: "Upcoming" } },
+    { $match: { employeeId: objectId(employeeId), isActive: true, status: { $in: ["Upcoming", "In Progress"] } } },
     {
       $lookup: {
         from: "tasks",
@@ -393,15 +421,16 @@ const refreshStartedAssignments = async (employeeId: string): Promise<void> => {
       },
     },
     { $match: { "startedTask.0": { $exists: true } } },
-    { $project: { _id: 1, taskId: 1, employeeId: 1, assignedStartDate: 1, assignedEndDate: 1, startedTask: { $arrayElemAt: ["$startedTask", 0] } } },
+    { $project: { _id: 1, taskId: 1, employeeId: 1, status: 1, created_at: 1, assignedStartDate: 1, assignedEndDate: 1, assignedStartDateKey: 1, startedTask: { $arrayElemAt: ["$startedTask", 0] } } },
   ]);
   await transitionStartedAssignments(startedRows);
 };
 
 const refreshAllStartedAssignments = async (): Promise<void> => {
+  await reconcileTaskAssignmentCutoffs();
   const todayKey = currentTaskDateKey();
   const startedRows = await TaskAssignmentModel.aggregate([
-    { $match: { isActive: true, status: "Upcoming" } },
+    { $match: { isActive: true, status: { $in: ["Upcoming", "In Progress"] } } },
     {
       $lookup: {
         from: "tasks",
@@ -415,7 +444,7 @@ const refreshAllStartedAssignments = async (): Promise<void> => {
       },
     },
     { $match: { "startedTask.0": { $exists: true } } },
-    { $project: { _id: 1, taskId: 1, employeeId: 1, assignedStartDate: 1, assignedEndDate: 1, startedTask: { $arrayElemAt: ["$startedTask", 0] } } },
+    { $project: { _id: 1, taskId: 1, employeeId: 1, status: 1, created_at: 1, assignedStartDate: 1, assignedEndDate: 1, assignedStartDateKey: 1, startedTask: { $arrayElemAt: ["$startedTask", 0] } } },
   ]);
   await transitionStartedAssignments(startedRows);
 };
@@ -502,6 +531,10 @@ export class TaskService {
         documents: mapUploadedFiles(files, adminId),
       });
       createdTaskId = task._id;
+      // Task creation and its initial assignment are one operation. Use one
+      // timestamp so the Assigned history event does not appear later than
+      // Task Created because assignment rows were inserted afterward.
+      const taskCreatedAt = task.created_at ? new Date(task.created_at) : new Date();
 
       const createdAssignments = await TaskAssignmentModel.insertMany([
         {
@@ -509,7 +542,7 @@ export class TaskService {
           employeeId: objectId(primaryEmployeeId),
           assignmentType: "Primary",
           assignedBy: objectId(adminId),
-          status: hasTaskStarted(startDate) ? "In Progress" : "Upcoming",
+          status: "Upcoming",
           assignedStartDate: startDate,
           assignedEndDate: endDate,
           assignedStartDateKey: taskDateToIstDateKey(startDate),
@@ -520,7 +553,7 @@ export class TaskService {
           employeeId: objectId(employeeId),
           assignmentType: "Additional",
           assignedBy: objectId(adminId),
-          status: hasTaskStarted(startDate) ? "In Progress" : "Upcoming",
+          status: "Upcoming",
           assignedStartDate: startDate,
           assignedEndDate: endDate,
           assignedStartDateKey: taskDateToIstDateKey(startDate),
@@ -531,7 +564,7 @@ export class TaskService {
       await recordAssignmentHistoryEvent({
         taskId: task._id,
         status: "Task Created",
-        timestamp: task.created_at || new Date(),
+        timestamp: taskCreatedAt,
         performedBy: objectId(adminId),
         actorType: "Admin",
         details: {
@@ -550,7 +583,7 @@ export class TaskService {
       await recordAssignmentHistoryEvent({
         taskId: task._id,
         status: "Assigned",
-        timestamp: createdAssignments[0]?.created_at || task.created_at || new Date(),
+        timestamp: taskCreatedAt,
         startDate,
         endDate,
         assignedTo: initialAssignedTo,
@@ -566,7 +599,7 @@ export class TaskService {
           assignmentId: assignment._id,
           employeeId: assignment.employeeId,
           status: "Assigned",
-          timestamp: assignment.created_at || new Date(),
+          timestamp: taskCreatedAt,
           startDate: assignment.assignedStartDate,
           endDate: assignment.assignedEndDate,
           performedBy: objectId(adminId),
@@ -574,20 +607,6 @@ export class TaskService {
           details: { assignmentType: assignment.assignmentType, currentStatus: assignment.status },
           eventKey: `assignment:${String(assignment._id)}:assigned`,
         })];
-        if (assignment.status === "In Progress") {
-          initialEvents.push(recordAssignmentHistoryEvent({
-            taskId: task._id,
-            assignmentId: assignment._id,
-            employeeId: assignment.employeeId,
-            status: "In Progress",
-            timestamp: new Date(),
-            startDate: assignment.assignedStartDate,
-            endDate: assignment.assignedEndDate,
-            actorType: "System",
-            details: { previousStatus: "Upcoming", currentStatus: "In Progress", trigger: "task_created_after_start_date" },
-            eventKey: `assignment:${String(assignment._id)}:started`,
-          }));
-        }
         return initialEvents;
       }));
 
@@ -855,15 +874,30 @@ export class TaskService {
         ...assignments.map((item: any) => item.employeeId),
         task.createdBy,
       ]);
-      const enrichedAssignments = assignments.map((assignment: any) => ({
-        ...assignment,
-        employee: users.get(String(assignment.employeeId)) || null,
-      }));
+      const assignmentDateKeys = [...new Set(assignments.map((assignment: any) =>
+        assignment.assignedStartDateKey || (assignment.assignedStartDate ? taskDateToIstDateKey(new Date(assignment.assignedStartDate)) : task.startDateKey)
+      ).filter(Boolean))] as string[];
+      const attendanceRows = assignmentDateKeys.length ? await AttendanceModel.find({
+        employeeId: { $in: assignments.map((assignment: any) => assignment.employeeId) },
+        dateKey: { $in: assignmentDateKeys },
+      }).select("employeeId dateKey currentStatus sessions").lean() as any[] : [];
+      const attendanceByEmployeeDate = new Map(attendanceRows.map((row: any) => [`${String(row.employeeId)}:${row.dateKey}`, row]));
+      const enrichedAssignments = assignments.map((assignment: any) => {
+        const dateKey = assignment.assignedStartDateKey || (assignment.assignedStartDate ? taskDateToIstDateKey(new Date(assignment.assignedStartDate)) : task.startDateKey);
+        const attendance = attendanceByEmployeeDate.get(`${String(assignment.employeeId)}:${dateKey}`);
+        const hasClockedIn = Boolean(attendance?.sessions?.some((session: any) => Number(session.clockInAt) > 0));
+        return {
+          ...assignment,
+          employee: users.get(String(assignment.employeeId)) || null,
+          attendanceStatus: hasClockedIn ? "Present" : "Absent",
+        };
+      });
       const activeAssignments = enrichedAssignments.filter((item: any) => item.isActive === true);
       const primaryAssignment = activeAssignments.find((item: any) => item.assignmentType === "Primary") || null;
       const additionalAssignments = activeAssignments.filter((item: any) => item.assignmentType === "Additional");
       const statusCounts: Record<string, number> = {
         Upcoming: 0,
+        Pending: 0,
         "In Progress": 0,
         Submitted: 0,
         Rejected: 0,
@@ -950,7 +984,7 @@ export class TaskService {
           await recordAssignmentHistoryEvent({
             taskId: taskObjectId,
             status: "Assigned",
-            timestamp: new Date(earliestAssignmentAt),
+            timestamp: task.created_at ? new Date(task.created_at) : new Date(earliestAssignmentAt),
             startDate: task.startDate ? new Date(task.startDate) : undefined,
             endDate: task.endDate ? new Date(task.endDate) : undefined,
             assignedTo,
@@ -961,13 +995,21 @@ export class TaskService {
           });
         }
       }
+      if (task.created_at) {
+        // Keep the grouped Assigned card at the exact task-creation time,
+        // including for cards reconstructed from older task records.
+        await TaskAssignmentHistoryModel.updateOne(
+          { eventKey: initialAssignedEventKey },
+          { $set: { timestamp: task.created_at } },
+        );
+      }
 
       for (const assignment of assignments as any[]) {
-        const assignmentCreatedAt = new Date(assignment.created_at || task.created_at || new Date());
+        const assignmentCreatedAt = new Date(task.created_at || assignment.created_at || new Date());
         const initialStartDate = assignment.assignedStartDate || task.startDate;
-        const initialStatus = initialStartDate && new Date(initialStartDate).getTime() <= assignmentCreatedAt.getTime()
-          ? "In Progress"
-          : "Upcoming";
+        // Assignment creation never starts work. Only the employee's first
+        // recorded clock-in may move Upcoming to In Progress.
+        const initialStatus = "Upcoming";
         await recordAssignmentHistoryEvent({
           taskId: taskObjectId,
           assignmentId: assignment._id,
@@ -981,24 +1023,36 @@ export class TaskService {
           details: { assignmentType: assignment.assignmentType, currentStatus: initialStatus, reconstructed: true },
           eventKey: `assignment:${String(assignment._id)}:assigned`,
         });
+        if (task.created_at && (!assignment.reassignedAt || new Date(assignment.created_at).getTime() <= new Date(task.created_at).getTime() + 5000)) {
+          await TaskAssignmentHistoryModel.updateOne(
+            { eventKey: `assignment:${String(assignment._id)}:assigned` },
+            { $set: { timestamp: task.created_at } },
+          );
+        }
 
         const statusBeforeReassignment = assignment.statusBeforeReassignment;
-        const assignmentHadStarted = ["In Progress", "Submitted", "Rejected", "Completed"].includes(assignment.status) ||
+        const assignmentHadStarted = ["In Progress", "Pending", "Submitted", "Rejected", "Completed"].includes(assignment.status) ||
           (["Reassigned", "Transferred"].includes(assignment.status) && statusBeforeReassignment !== "Upcoming");
         if (assignmentHadStarted) {
-          const startDate = assignment.assignedStartDate || task.startDate;
-          await recordAssignmentHistoryEvent({
-            taskId: taskObjectId,
-            assignmentId: assignment._id,
+          const startKey = assignment.assignedStartDateKey || (assignment.assignedStartDate ? taskDateToIstDateKey(new Date(assignment.assignedStartDate)) : task.startDateKey);
+          const attendanceRows = await AttendanceModel.find({
             employeeId: assignment.employeeId,
-            status: "In Progress",
-            timestamp: startDate ? new Date(startDate) : assignment.created_at || new Date(),
-            ...(startDate ? { startDate: new Date(startDate) } : {}),
-            ...(assignment.assignedEndDate || task.endDate ? { endDate: new Date(assignment.assignedEndDate || task.endDate) } : {}),
-            actorType: "System",
-            details: { previousStatus: "Upcoming", currentStatus: "In Progress", trigger: "scheduled_start_date", reconstructed: true },
-            eventKey: `assignment:${String(assignment._id)}:started`,
-          });
+            dateKey: { $gte: startKey, $lte: currentTaskDateKey() },
+          }).select("sessions").lean() as any[];
+          const firstClockInAt = attendanceRows
+            .flatMap((attendance: any) => (attendance.sessions || []).map((session: any) => Number(session.clockInAt) || 0))
+            .filter((value: number) => value > 0 && (!assignment.created_at || value >= new Date(assignment.created_at).getTime()))
+            .sort((a: number, b: number) => a - b)[0];
+          if (firstClockInAt) {
+            await recordAssignmentHistoryEvent({
+              taskId: taskObjectId, assignmentId: assignment._id, employeeId: assignment.employeeId,
+              status: "In Progress", timestamp: new Date(firstClockInAt),
+              ...(assignment.assignedStartDate || task.startDate ? { startDate: new Date(assignment.assignedStartDate || task.startDate) } : {}),
+              ...(assignment.assignedEndDate || task.endDate ? { endDate: new Date(assignment.assignedEndDate || task.endDate) } : {}),
+              actorType: "System", details: { previousStatus: "Upcoming", currentStatus: "In Progress", trigger: "first_clock_in", reconstructed: true },
+              eventKey: `assignment:${String(assignment._id)}:started`,
+            });
+          }
         }
 
         if (["Reassigned", "Transferred"].includes(assignment.status)) {
@@ -1144,6 +1198,46 @@ export class TaskService {
         });
       }
 
+      // Rebuild one grouped Admin In Progress card from real attendance clock-ins.
+      // Upcoming assignments without a clock-in are deliberately excluded.
+      const inProgressHistoryEmployees: any[] = [];
+      const inProgressTimestamps: number[] = [];
+      for (const assignment of assignments as any[]) {
+        const assignmentStartKey = assignment.assignedStartDateKey ||
+          (assignment.assignedStartDate ? taskDateToIstDateKey(new Date(assignment.assignedStartDate)) : task.startDateKey);
+        if (!assignmentStartKey) continue;
+        const attendanceRows = await AttendanceModel.find({
+          employeeId: assignment.employeeId,
+          dateKey: { $gte: assignmentStartKey, $lte: currentTaskDateKey() },
+        }).select("sessions").lean() as any[];
+        const firstClockInAt = attendanceRows
+          .flatMap((attendance: any) => (attendance.sessions || []).map((session: any) => Number(session.clockInAt) || 0))
+          .filter((value: number) => value > 0 && (!assignment.created_at || value >= new Date(assignment.created_at).getTime()))
+          .sort((a: number, b: number) => a - b)[0];
+        if (!firstClockInAt) continue;
+        inProgressTimestamps.push(firstClockInAt);
+        inProgressHistoryEmployees.push({
+          employeeId: assignment.employeeId,
+          assignmentId: assignment._id,
+          name: null,
+          assignmentType: assignment.assignmentType,
+        });
+      }
+      if (inProgressHistoryEmployees.length) {
+        const inProgressUsers = await getUsersByIds(inProgressHistoryEmployees.map((item: any) => item.employeeId));
+        await recordAssignmentHistoryEvent({
+          taskId: taskObjectId,
+          status: "In Progress",
+          timestamp: new Date(Math.min(...inProgressTimestamps)),
+          employees: inProgressHistoryEmployees.map((item: any) => ({
+            ...item, name: inProgressUsers.get(String(item.employeeId))?.name || null,
+          })),
+          actorType: "System",
+          details: { employeeCount: inProgressHistoryEmployees.length, trigger: "first_clock_in", reconstructed: true },
+          eventKey: `task:${String(task._id)}:in-progress`,
+        });
+      }
+
       const parsedLimit = Number(requestedLimit);
       const limit = requestedLimit === undefined || requestedLimit === null || requestedLimit === ""
         ? 10
@@ -1157,7 +1251,11 @@ export class TaskService {
         // Hide the per-assignment Assigned records from the admin timeline.
         // Their user-side history remains intact; the admin sees one grouped
         // Assigned event with assignedTo[].
-        $and: [{ $or: [{ status: { $ne: "Assigned" } }, { assignedTo: { $exists: true } }] }],
+        $and: [{ $or: [
+          { status: { $ne: "Assigned" } }, { assignedTo: { $exists: true } },
+        ] }, { $or: [
+          { status: { $ne: "In Progress" } }, { employees: { $exists: true } },
+        ] }],
       };
       if (cursor) {
         const decoded = decodeListCursor(cursor);
@@ -1193,6 +1291,7 @@ export class TaskService {
         task.createdBy,
         ...historyRows.flatMap((item: any) => [item.employeeId, item.performedBy]),
         ...historyRows.flatMap((item: any) => [
+          ...(item.employees || []).map((person: any) => person.employeeId),
           ...(item.reassignedTo || []).map((recipient: any) => recipient.employeeId),
           ...(item.assignedTo || []).map((recipient: any) => recipient.employeeId),
         ]),
@@ -1207,10 +1306,7 @@ export class TaskService {
         const actorType = item.actorType || (actorUser?.role === "Admin" ? "Admin" : actorUser?.role === "User" ? "Employee" : "System");
         const assignmentStartDate = assignment?.assignedStartDate || null;
         const assignmentEndDate = assignment?.assignedEndDate || null;
-        const inferredInitialStatus = assignmentStartDate && assignment?.created_at &&
-          new Date(assignmentStartDate).getTime() <= new Date(assignment.created_at).getTime()
-          ? "In Progress"
-          : "Upcoming";
+        const inferredInitialStatus = "Upcoming";
         const eventDetails = item.details || (item.status === "Assigned" && assignment
           ? { assignmentType: assignment.assignmentType, currentStatus: inferredInitialStatus, reconstructed: true }
           : sourceSubmission
@@ -1225,8 +1321,8 @@ export class TaskService {
               }
             : null);
         const eventReason = item.reason || (item.status === "Rejected" ? sourceSubmission?.rejectionReason : null);
-        const effectiveStartDate = item.startDate || (assignment && ["Assigned", "In Progress", "Reassigned", "Transferred"].includes(item.status) ? assignmentStartDate : null);
-        const effectiveEndDate = item.endDate || (assignment && ["Assigned", "In Progress", "Reassigned", "Transferred"].includes(item.status) ? assignmentEndDate : null);
+        const effectiveStartDate = item.startDate || (assignment && ["Assigned", "In Progress", "Pending", "Reassigned", "Transferred"].includes(item.status) ? assignmentStartDate : null);
+        const effectiveEndDate = item.endDate || (assignment && ["Assigned", "In Progress", "Pending", "Reassigned", "Transferred"].includes(item.status) ? assignmentEndDate : null);
         return {
           _id: String(item._id),
           status: item.status,
@@ -1251,6 +1347,14 @@ export class TaskService {
           ...(effectiveEndDate ? { endDate: new Date(effectiveEndDate).getTime() } : {}),
           ...(eventReason ? { reason: eventReason } : {}),
           ...(eventDetails ? { details: eventDetails } : {}),
+          ...(item.employees ? {
+            employees: (item.employees || []).map((person: any) => ({
+              employeeId: String(person.employeeId),
+              assignmentId: String(person.assignmentId),
+              name: person.name || users.get(String(person.employeeId))?.name || null,
+              assignmentType: person.assignmentType,
+            })),
+          } : {}),
           ...(item.assignedTo ? {
             assignedTo: (item.assignedTo || []).map((recipient: any) => ({
               employeeId: String(recipient.employeeId),
@@ -1479,7 +1583,7 @@ export class TaskService {
             employeeId: objectId(employeeId),
             assignmentType: employeeId === primaryEmployeeId ? "Primary" : "Additional",
             assignedBy: objectId(adminId),
-            status: hasTaskStarted(assignedStartDate) ? "In Progress" : "Upcoming",
+            status: "Upcoming",
             assignedStartDate,
             assignedEndDate,
             assignedStartDateKey,
@@ -1565,20 +1669,7 @@ export class TaskService {
           details: { assignmentType: assignment.assignmentType, currentStatus: assignment.status },
           eventKey: `assignment:${String(assignment._id)}:assigned`,
         }));
-        if (assignment.status === "In Progress") {
-          createdHistoryKeys.push(await recordAssignmentHistoryEvent({
-            taskId: objectId(taskId),
-            assignmentId: assignment._id,
-            employeeId: assignment.employeeId,
-            status: "In Progress",
-            timestamp: now,
-            startDate: assignment.assignedStartDate || assignedStartDate,
-            endDate: assignment.assignedEndDate || assignedEndDate,
-            actorType: "System",
-            details: { previousStatus: "Upcoming", currentStatus: "In Progress", trigger: "reassignment_start_date" },
-            eventKey: `assignment:${String(assignment._id)}:started`,
-          }));
-        }
+
       }
     } catch (error: any) {
       if (createdHistoryKeys.length) {
@@ -1806,14 +1897,9 @@ export class TaskService {
               },
             },
           );
-          await TaskAssignmentModel.updateMany(
-            {
-              taskId: objectId(taskId),
-              isActive: true,
-              status: { $in: ["Upcoming", "In Progress"] },
-            },
-            { $set: { status: hasTaskStarted(nextStart) ? "In Progress" : "Upcoming" } },
-          );
+// Editing task dates must not manufacture a task lifecycle transition.
+          // Upcoming/In Progress/Pending are changed only by attendance, cutoff,
+          // submission, review, or the existing reassignment workflow.
         } catch (_assignmentSyncError) {
           assignmentSyncWarning =
             "Task details were saved, but active assignment dates could not be synchronized. Retry the same date update.";
@@ -1896,6 +1982,7 @@ export class TaskService {
       }).select("status").lean();
       const statusCounts: Record<string, number> = {
         Upcoming: 0,
+        Pending: 0,
         "In Progress": 0,
         Submitted: 0,
         Rejected: 0,
@@ -1906,7 +1993,7 @@ export class TaskService {
       }
 
       const profileTaskStatus = String(filters.status || "All").trim();
-      const profileTaskStatuses = ["All", "Today", "Completed", "Upcoming", "Rejected"];
+      const profileTaskStatuses = ["All", "Today", "Completed", "Upcoming", "Pending", "In Progress", "Submitted", "Rejected", "Reassigned", "Transferred", "History"];
       if (!profileTaskStatuses.includes(profileTaskStatus)) {
         return failure("Unsupported profile task status filter");
       }
@@ -1920,6 +2007,17 @@ export class TaskService {
       const profileTasksPayload = Array.isArray(profileTasksResult.data)
         ? profileTasksResult.data[0]
         : profileTasksResult.data;
+
+      const profileTasks = profileTasksPayload?.tasks || [];
+      const taskDateKeys = [...new Set(profileTasks.map((item: any) => item.startDateKey || (item.startDate ? taskDateToIstDateKey(new Date(item.startDate)) : null)).filter(Boolean))] as string[];
+      const attendanceRows = taskDateKeys.length ? await AttendanceModel.find({ employeeId: objectId(employeeId), dateKey: { $in: taskDateKeys } }).select("dateKey currentStatus sessions").lean() as any[] : [];
+      const attendanceByDate = new Map(attendanceRows.map((row: any) => [row.dateKey, row]));
+      const tasksWithAttendance = profileTasks.map((item: any) => {
+        const key = item.startDateKey || (item.startDate ? taskDateToIstDateKey(new Date(item.startDate)) : null);
+        const attendance = key ? attendanceByDate.get(key) : null;
+        const present = Boolean(attendance?.sessions?.some((session: any) => Number(session.clockInAt) > 0));
+        return { ...item, attendanceStatus: present ? "Present" : "Absent" };
+      });
 
       return success("Employee profile fetched successfully", {
         employee: {
@@ -1950,7 +2048,7 @@ export class TaskService {
           districtAvailable: districtNames.length > 0,
         },
         taskFilter: profileTaskStatus,
-        tasks: profileTasksPayload?.tasks || [],
+        tasks: tasksWithAttendance,
         taskPagination: profileTasksPayload?.pagination || {
           limit: 10,
           nextCursor: null,
@@ -2041,11 +2139,11 @@ export class TaskService {
       // Calendar-date lists (User and Admin employee view) have no status filter.
       // Status filters are used only by the internal admin employee-profile list.
       const status = useAssignedDateFilter ? null : String(filters.status || "All").trim();
-      const allowedStatuses = ["All", "Today", "Upcoming", "In Progress", "Submitted", "Completed", "Rejected", "History", "Reassigned", "Transferred"];
+      const allowedStatuses = ["All", "Today", "Upcoming", "Pending", "In Progress", "Submitted", "Completed", "Rejected", "History", "Reassigned", "Transferred"];
       if (!useAssignedDateFilter && !allowedStatuses.includes(status as string)) {
         return failure("Unsupported task status filter");
       }
-      if (useAssignedDateFilter || ["All", "Today", "Upcoming", "In Progress"].includes(status as string)) {
+      if (useAssignedDateFilter || ["All", "Today", "Upcoming", "Pending", "In Progress"].includes(status as string)) {
         // Keep assignment lifecycle statuses current even though this calendar list
         // deliberately does not filter by status.
         await refreshStartedAssignments(employeeId);
@@ -2054,7 +2152,7 @@ export class TaskService {
       const isHistoryFilter = !useAssignedDateFilter && status === "History";
       const isTransferredFilter = !useAssignedDateFilter && status === "Transferred";
       const assignmentMatch: any = { employeeId: objectId(employeeId) };
-      if (useAssignedDateFilter || ["All", "Today", "Upcoming", "In Progress"].includes(status as string)) {
+      if (useAssignedDateFilter || ["All", "Today", "Upcoming", "Pending", "In Progress"].includes(status as string)) {
         // The calendar task list includes the employee's active tasks and
         // transferred assignments as read-only task cards. Transferred tasks
         // remain visible to the former assignee for their own task history.
@@ -2071,7 +2169,7 @@ export class TaskService {
       } else if (status === "Reassigned") {
         assignmentMatch.isActive = true;
         assignmentMatch.status = "Reassigned";
-      } else if (["Upcoming", "In Progress", "Submitted", "Completed", "Rejected"].includes(status as string)) {
+      } else if (["Upcoming", "Pending", "In Progress", "Submitted", "Completed", "Rejected"].includes(status as string)) {
         assignmentMatch.isActive = true;
         assignmentMatch.status = status;
       } else {

@@ -2,6 +2,7 @@ import type { Types } from "mongoose";
 
 export type TaskAssignmentStatus =
   | "Upcoming"
+  | "Pending"
   | "In Progress"
   | "Submitted"
   | "Rejected"
@@ -72,10 +73,16 @@ export interface ITaskAssignmentHistory {
   taskId: Types.ObjectId;
   assignmentId?: Types.ObjectId;
   employeeId?: Types.ObjectId;
-  status: "Task Created" | "Task Updated" | "Assigned" | "In Progress" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed" | "Task Completed";
+  status: "Task Created" | "Task Updated" | "Assigned" | "In Progress" | "Pending" | "Submitted" | "Rejected" | "Reassigned" | "Transferred" | "Completed" | "Task Completed";
   timestamp: Date;
   startDate?: Date;
   endDate?: Date;
+  employees?: Array<{
+    employeeId: Types.ObjectId;
+    assignmentId: Types.ObjectId;
+    name?: string | null;
+    assignmentType: "Primary" | "Additional";
+  }>;
   reassignedTo?: Array<{
     employeeId: Types.ObjectId;
     assignmentId: Types.ObjectId;

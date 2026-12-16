@@ -14,7 +14,7 @@ const taskAssignmentSchema = new Schema<ITaskAssignment>(
     isActive: { type: Boolean, default: true, index: true },
     status: {
       type: String,
-      enum: ["Upcoming", "In Progress", "Submitted", "Rejected", "Completed", "Reassigned", "Transferred"],
+      enum: ["Upcoming", "Pending", "In Progress", "Submitted", "Rejected", "Completed", "Reassigned", "Transferred"],
       default: "Upcoming",
       required: true,
     },
@@ -25,7 +25,7 @@ const taskAssignmentSchema = new Schema<ITaskAssignment>(
     assignedEndDateKey: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
     statusBeforeReassignment: {
       type: String,
-      enum: ["Upcoming", "In Progress", "Submitted", "Rejected", "Completed"],
+      enum: ["Upcoming", "Pending", "In Progress", "Submitted", "Rejected", "Completed"],
     },
     reassignedAt: { type: Date },
     reassignedBy: { type: Schema.Types.ObjectId, ref: "users" },

@@ -5,6 +5,7 @@ export type TaskAssignmentHistoryStatus =
   | "Task Updated"
   | "Assigned"
   | "In Progress"
+  | "Pending"
   | "Submitted"
   | "Rejected"
   | "Reassigned"
@@ -24,6 +25,16 @@ const reassignedToSchema = new Schema(
   { _id: false },
 );
 
+const historyEmployeeSchema = new Schema(
+  {
+    employeeId: { type: Schema.Types.ObjectId, required: true, ref: "users" },
+    assignmentId: { type: Schema.Types.ObjectId, required: true, ref: "TaskAssignment" },
+    name: { type: String, trim: true },
+    assignmentType: { type: String, enum: ["Primary", "Additional"], required: true },
+  },
+  { _id: false },
+);
+
 const taskAssignmentHistorySchema = new Schema(
   {
     taskId: { type: Schema.Types.ObjectId, required: true, index: true, ref: "Task" },
@@ -31,7 +42,7 @@ const taskAssignmentHistorySchema = new Schema(
     employeeId: { type: Schema.Types.ObjectId, required: false, index: true, ref: "users" },
     status: {
       type: String,
-      enum: ["Task Created", "Task Updated", "Assigned", "In Progress", "Submitted", "Rejected", "Reassigned", "Transferred", "Completed", "Task Completed"],
+      enum: ["Task Created", "Task Updated", "Assigned", "In Progress", "Pending", "Submitted", "Rejected", "Reassigned", "Transferred", "Completed", "Task Completed"],
       required: true,
     },
     timestamp: { type: Date, required: true, default: Date.now },
@@ -40,6 +51,8 @@ const taskAssignmentHistorySchema = new Schema(
     endDate: { type: Date },
     // One grouped Admin history card can list all employees assigned at task creation.
     assignedTo: { type: [reassignedToSchema], default: undefined },
+    // Employees grouped into one task-level In Progress history card.
+    employees: { type: [historyEmployeeSchema], default: undefined },
     // Employees who received or remained assigned after a Reassigned/Transferred event.
     reassignedTo: { type: [reassignedToSchema], default: undefined },
     reason: { type: String, trim: true, maxlength: 1000 },
