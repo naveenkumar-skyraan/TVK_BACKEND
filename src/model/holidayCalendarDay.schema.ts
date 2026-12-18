@@ -1,16 +1,33 @@
 import mongoose, { Schema } from "mongoose";
 
+export interface IHolidayCalendarItem {
+  holidayId: mongoose.Types.ObjectId;
+  name: string;
+}
+
 export interface IHolidayCalendarDay extends mongoose.Document {
   dateKey: string;
   year: number;
   month: number;
-  holidayName: string | null;
   isHoliday: boolean;
+  list: IHolidayCalendarItem[];
   createdBy?: mongoose.Types.ObjectId;
   updatedBy?: mongoose.Types.ObjectId;
   created_at?: Date;
   updated_at?: Date;
 }
+
+const holidayItemSchema = new Schema<IHolidayCalendarItem>(
+  {
+    holidayId: {
+      type: Schema.Types.ObjectId,
+      required: true,
+      default: () => new mongoose.Types.ObjectId(),
+    },
+    name: { type: String, required: true, trim: true, maxlength: 120 },
+  },
+  { _id: false },
+);
 
 const holidayCalendarDaySchema = new Schema<IHolidayCalendarDay>(
   {
@@ -32,8 +49,8 @@ const holidayCalendarDaySchema = new Schema<IHolidayCalendarDay>(
     },
     year: { type: Number, required: true, min: 1900, max: 9999 },
     month: { type: Number, required: true, min: 1, max: 12 },
-    holidayName: { type: String, trim: true, default: null, maxlength: 120 },
     isHoliday: { type: Boolean, required: true },
+    list: { type: [holidayItemSchema], default: [] },
     createdBy: { type: Schema.Types.ObjectId, ref: "users" },
     updatedBy: { type: Schema.Types.ObjectId, ref: "users" },
   },
@@ -41,19 +58,22 @@ const holidayCalendarDaySchema = new Schema<IHolidayCalendarDay>(
     collection: "holiday_calendar_days",
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },
     autoIndex: false,
-  }
+  },
 );
 
-// A date can have multiple independent entries (for example, multiple
-// holidays on the same day). Do not add a unique index on dateKey.
-// The _id tie-breaker makes cursor pagination stable for repeated dateKeys.
+// One document represents one calendar date. Multiple holiday descriptions
+// for that date are stored in the document's `list` array.
 holidayCalendarDaySchema.index(
-  { year: 1, dateKey: 1, _id: 1 },
-  { name: "idx_holiday_calendar_year_date_id" }
+  { dateKey: 1 },
+  { unique: true, name: "uniq_holiday_calendar_date" },
 );
 holidayCalendarDaySchema.index(
-  { year: 1, month: 1, dateKey: 1, _id: 1 },
-  { name: "idx_holiday_calendar_year_month_date_id" }
+  { year: 1, dateKey: 1 },
+  { name: "idx_holiday_calendar_year_date" },
+);
+holidayCalendarDaySchema.index(
+  { year: 1, month: 1, dateKey: 1 },
+  { name: "idx_holiday_calendar_year_month_date" },
 );
 
 export const HolidayCalendarDayModel =
@@ -61,5 +81,5 @@ export const HolidayCalendarDayModel =
   mongoose.model<IHolidayCalendarDay>(
     "HolidayCalendarDay",
     holidayCalendarDaySchema,
-    "holiday_calendar_days"
+    "holiday_calendar_days",
   );

@@ -5851,7 +5851,7 @@
         "tags": [
           "Holiday Admin"
         ],
-        "summary": "Fetch monthly or yearly holiday entries with database-driven year options",
+        "summary": "Fetch monthly or yearly holiday dates with their nested holiday descriptions",
         "parameters": [
           {
             "name": "body",
@@ -5862,19 +5862,19 @@
               "properties": {
                 "year": {
                   "type": "integer",
-                  "example": 2026
+                  "example": 2027
                 },
                 "month": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 12,
-                  "example": 4
+                  "example": 1
                 },
                 "limit": {
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 100,
-                  "example": 2
+                  "example": 10
                 },
                 "cursor": {
                   "type": "string",
@@ -5883,20 +5883,20 @@
                 }
               },
               "example": {
-                "year": 2026,
-                "limit": 2,
-                "cursor": null
+                "year": 2027,
+                "month": 1
               },
-              "x-monthly-example": {
-                "year": 2026,
-                "month": 4
+              "x-annual-example": {
+                "year": 2027,
+                "limit": 10,
+                "cursor": null
               }
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Monthly mode: when month is supplied, every saved entry for that month is returned without pagination. Annual mode: when month is omitted, entries are cursor-paginated by dateKey and _id. Multiple entries may share the same dateKey. availableYears contains only distinct, non-past years that have saved records.",
+            "description": "One item represents one date. Multiple holiday descriptions for the date are nested in items[].list. MongoDB's outer _id is not exposed; Flutter uses dateKey and items[].list[].holidayId. Monthly results are returned together; annual results use dateKey cursor pagination.",
             "schema": {
               "type": "object",
               "example": {
@@ -5904,77 +5904,190 @@
                 "message": "Holiday list fetched successfully",
                 "data": [
                   {
-                    "year": 2026,
+                    "year": 2027,
+                    "month": 1,
+                    "monthName": "January",
                     "currentYear": 2026,
                     "availableYears": [
-                      2026
+                      2027
                     ],
-                    "totalRecords": 3,
-                    "totalHolidays": 3,
+                    "totalRecords": 2,
+                    "totalHolidays": 2,
                     "totalWorkingDayOverrides": 0,
                     "items": [
                       {
-                        "_id": "64f000000000000000000001",
-                        "dateKey": "2026-01-14",
-                        "dayOfWeek": "Wednesday",
-                        "holidayName": "Pongal",
-                        "isHoliday": true
+                        "dateKey": "2027-01-14",
+                        "dayOfWeek": "Thursday",
+                        "isHoliday": true,
+                        "list": [
+                          {
+                            "holidayId": "64f000000000000000000101",
+                            "name": "Pongal"
+                          },
+                          {
+                            "holidayId": "64f000000000000000000102",
+                            "name": "Tamil Festival"
+                          }
+                        ]
                       },
                       {
-                        "_id": "64f000000000000000000002",
-                        "dateKey": "2026-01-14",
-                        "dayOfWeek": "Wednesday",
-                        "holidayName": "Tamil Festival",
-                        "isHoliday": true
+                        "dateKey": "2027-01-26",
+                        "dayOfWeek": "Tuesday",
+                        "isHoliday": true,
+                        "list": [
+                          {
+                            "holidayId": "64f000000000000000000103",
+                            "name": "Republic Day"
+                          }
+                        ]
                       }
-                    ],
-                    "pagination": {
-                      "limit": 2,
-                      "nextCursor": "eyJ5ZWFyIjoyMDI2LCJkYXRlS2V5IjoiMjAyNi0wMS0xNCIsImlkIjoiNjRmMDAwMDAwMDAwMDAwMDAwMDAwMDAyIn0=",
-                      "hasNextPage": true
-                    }
+                    ]
                   }
                 ]
               }
             },
-            "x-monthly-example": {
+            "x-annual-example": {
               "status": 1,
               "message": "Holiday list fetched successfully",
               "data": [
                 {
-                  "year": 2026,
-                  "month": 4,
-                  "monthName": "April",
+                  "year": 2027,
                   "currentYear": 2026,
                   "availableYears": [
-                    2026
+                    2027
                   ],
-                  "totalRecords": 3,
-                  "totalHolidays": 2,
+                  "totalRecords": 2,
+                  "totalHolidays": 1,
                   "totalWorkingDayOverrides": 1,
                   "items": [
                     {
-                      "_id": "64f000000000000000000011",
-                      "dateKey": "2026-04-08",
+                      "dateKey": "2027-01-14",
+                      "dayOfWeek": "Thursday",
+                      "isHoliday": true,
+                      "list": [
+                        {
+                          "holidayId": "64f000000000000000000111",
+                          "name": "Pongal"
+                        },
+                        {
+                          "holidayId": "64f000000000000000000112",
+                          "name": "Tamil Festival"
+                        }
+                      ]
+                    },
+                    {
+                      "dateKey": "2027-01-20",
                       "dayOfWeek": "Wednesday",
-                      "holidayName": null,
-                      "isHoliday": false
-                    },
-                    {
-                      "_id": "64f000000000000000000012",
-                      "dateKey": "2026-04-14",
-                      "dayOfWeek": "Tuesday",
-                      "holidayName": "Tamil New Year",
-                      "isHoliday": true
-                    },
-                    {
-                      "_id": "64f000000000000000000013",
-                      "dateKey": "2026-04-14",
-                      "dayOfWeek": "Tuesday",
-                      "holidayName": "Dr. Ambedkar Jayanti",
-                      "isHoliday": true
+                      "isHoliday": false,
+                      "list": []
                     }
-                  ]
+                  ],
+                  "pagination": {
+                    "limit": 10,
+                    "nextCursor": null,
+                    "hasNextPage": false
+                  }
+                }
+              ]
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Holiday list fetched successfully",
+                "data": [
+                  {
+                    "year": 2027,
+                    "month": 1,
+                    "monthName": "January",
+                    "currentYear": 2026,
+                    "availableYears": [
+                      2027
+                    ],
+                    "totalRecords": 2,
+                    "totalHolidays": 2,
+                    "totalWorkingDayOverrides": 0,
+                    "items": [
+                      {
+                        "dateKey": "2027-01-14",
+                        "dayOfWeek": "Thursday",
+                        "isHoliday": true,
+                        "list": [
+                          {
+                            "holidayId": "64f000000000000000000101",
+                            "name": "Pongal"
+                          },
+                          {
+                            "holidayId": "64f000000000000000000102",
+                            "name": "Tamil Festival"
+                          }
+                        ]
+                      },
+                      {
+                        "dateKey": "2027-01-26",
+                        "dayOfWeek": "Tuesday",
+                        "isHoliday": true,
+                        "list": [
+                          {
+                            "holidayId": "64f000000000000000000103",
+                            "name": "Republic Day"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            "x-monthly-request": {
+              "year": 2027,
+              "month": 1
+            },
+            "x-annual-request": {
+              "year": 2027,
+              "limit": 10,
+              "cursor": null
+            },
+            "x-annual-success-example": {
+              "status": 1,
+              "message": "Holiday list fetched successfully",
+              "data": [
+                {
+                  "year": 2027,
+                  "currentYear": 2026,
+                  "availableYears": [
+                    2027
+                  ],
+                  "totalRecords": 2,
+                  "totalHolidays": 1,
+                  "totalWorkingDayOverrides": 1,
+                  "items": [
+                    {
+                      "dateKey": "2027-01-14",
+                      "dayOfWeek": "Thursday",
+                      "isHoliday": true,
+                      "list": [
+                        {
+                          "holidayId": "64f000000000000000000111",
+                          "name": "Pongal"
+                        },
+                        {
+                          "holidayId": "64f000000000000000000112",
+                          "name": "Tamil Festival"
+                        }
+                      ]
+                    },
+                    {
+                      "dateKey": "2027-01-20",
+                      "dayOfWeek": "Wednesday",
+                      "isHoliday": false,
+                      "list": []
+                    }
+                  ],
+                  "pagination": {
+                    "limit": 10,
+                    "nextCursor": null,
+                    "hasNextPage": false
+                  }
                 }
               ]
             }
@@ -6004,7 +6117,7 @@
         "tags": [
           "Holiday Admin"
         ],
-        "summary": "Add a holiday or working-day entry; every request creates a new record, including for an existing date",
+        "summary": "Append or update a holiday description for a date, or mark the date as a working day",
         "parameters": [
           {
             "name": "body",
@@ -6012,83 +6125,156 @@
             "required": true,
             "schema": {
               "type": "object",
+              "required": [
+                "dateKey",
+                "isHoliday"
+              ],
               "properties": {
                 "dateKey": {
                   "type": "string",
-                  "example": "2026-04-16"
-                },
-                "holidayName": {
-                  "type": "string",
-                  "example": "Pongal Leave"
+                  "example": "2027-01-14"
                 },
                 "isHoliday": {
                   "type": "boolean",
                   "example": true
+                },
+                "name": {
+                  "type": "string",
+                  "example": "Pongal"
+                },
+                "holidayId": {
+                  "type": "string",
+                  "nullable": true,
+                  "example": null
+                },
+                "holidayName": {
+                  "type": "string",
+                  "example": "Legacy alias; use name"
                 }
+              },
+              "example": {
+                "dateKey": "2027-01-14",
+                "isHoliday": true,
+                "name": "Pongal"
+              },
+              "x-update-example": {
+                "dateKey": "2027-01-14",
+                "isHoliday": true,
+                "holidayId": "64f000000000000000000101",
+                "name": "Thai Pongal"
+              },
+              "x-working-day-example": {
+                "dateKey": "2027-01-20",
+                "isHoliday": false
               }
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "A new holiday or working-day entry is created on every request. Existing entries for the same dateKey are retained and are not overwritten.",
+            "description": "Without holidayId, a new description is appended to the date's list. With holidayId, only that description is updated. isHoliday=false marks the date as a working day and clears the date's holiday list. MongoDB's outer _id is not returned; holidayId identifies each nested description.",
             "schema": {
               "type": "object",
               "example": {
                 "status": 1,
-                "message": "Holiday entry added successfully",
+                "message": "Holiday details saved successfully",
                 "data": [
                   {
-                    "_id": "64f000000000000000000021",
-                    "dateKey": "2026-04-14",
-                    "year": 2026,
-                    "month": 4,
-                    "dayOfWeek": "Tuesday",
-                    "holidayName": "Tamil New Year",
+                    "dateKey": "2027-01-14",
+                    "dayOfWeek": "Thursday",
                     "isHoliday": true,
-                    "created_at": "2026-04-01T10:00:00.000Z",
-                    "updated_at": "2026-04-01T10:00:00.000Z"
+                    "list": [
+                      {
+                        "holidayId": "64f000000000000000000101",
+                        "name": "Pongal"
+                      }
+                    ],
+                    "year": 2027,
+                    "month": 1,
+                    "created_at": "2026-12-18T10:00:00.000Z",
+                    "updated_at": "2026-12-18T10:00:00.000Z"
                   }
                 ]
               }
             },
-            "x-second-entry-same-date-example": {
+            "x-second-holiday-same-date-example": {
               "status": 1,
-              "message": "Holiday entry added successfully",
+              "message": "Holiday details saved successfully",
               "data": [
                 {
-                  "_id": "64f000000000000000000022",
-                  "dateKey": "2026-04-14",
-                  "year": 2026,
-                  "month": 4,
-                  "dayOfWeek": "Tuesday",
-                  "holidayName": "Dr. Ambedkar Jayanti",
+                  "dateKey": "2027-01-14",
+                  "dayOfWeek": "Thursday",
                   "isHoliday": true,
-                  "created_at": "2026-04-01T10:01:00.000Z",
-                  "updated_at": "2026-04-01T10:01:00.000Z"
+                  "list": [
+                    {
+                      "holidayId": "64f000000000000000000101",
+                      "name": "Pongal"
+                    },
+                    {
+                      "holidayId": "64f000000000000000000102",
+                      "name": "Tamil Festival"
+                    }
+                  ],
+                  "year": 2027,
+                  "month": 1
                 }
               ]
             },
             "x-working-day-example": {
               "status": 1,
-              "message": "Holiday entry added successfully",
+              "message": "Working day saved successfully",
               "data": [
                 {
-                  "_id": "64f000000000000000000023",
-                  "dateKey": "2026-04-08",
-                  "year": 2026,
-                  "month": 4,
+                  "dateKey": "2027-01-20",
                   "dayOfWeek": "Wednesday",
-                  "holidayName": null,
                   "isHoliday": false,
-                  "created_at": "2026-04-01T10:02:00.000Z",
-                  "updated_at": "2026-04-01T10:02:00.000Z"
+                  "list": [],
+                  "year": 2027,
+                  "month": 1
                 }
               ]
+            },
+            "examples": {
+              "application/json": {
+                "status": 1,
+                "message": "Holiday details saved successfully",
+                "data": [
+                  {
+                    "dateKey": "2027-01-14",
+                    "dayOfWeek": "Thursday",
+                    "isHoliday": true,
+                    "list": [
+                      {
+                        "holidayId": "64f000000000000000000101",
+                        "name": "Pongal"
+                      }
+                    ],
+                    "year": 2027,
+                    "month": 1,
+                    "created_at": "2026-12-18T10:00:00.000Z",
+                    "updated_at": "2026-12-18T10:00:00.000Z"
+                  }
+                ]
+              }
+            },
+            "x-add-another-holiday-request": {
+              "dateKey": "2027-01-14",
+              "isHoliday": true,
+              "name": "Tamil Festival"
+            },
+            "x-update-holiday-request": {
+              "dateKey": "2027-01-14",
+              "isHoliday": true,
+              "holidayId": "64f000000000000000000101",
+              "name": "Thai Pongal"
+            },
+            "x-working-day-request": {
+              "dateKey": "2027-01-20",
+              "isHoliday": false
             }
           },
           "400": {
-            "description": "Invalid holiday details"
+            "description": "Invalid holiday details or holidayId not found under the supplied date"
           },
           "403": {
             "description": "Forbidden"

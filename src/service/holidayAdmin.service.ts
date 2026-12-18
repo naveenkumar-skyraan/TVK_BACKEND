@@ -32,23 +32,35 @@ const getMonthName = (year: number, month: number): string =>
   });
 
 const mapHolidayRecord = (record: any) => ({
-  _id: String(record._id),
+  // Keep MongoDB's date-document _id internal. Flutter identifies a date by
+  // dateKey and an individual holiday description by list[].holidayId.
   dateKey: record.dateKey,
   dayOfWeek: getDayOfWeek(record.dateKey),
-  holidayName: record.isHoliday ? record.holidayName || null : null,
   isHoliday: Boolean(record.isHoliday),
+  list: Array.isArray(record.list)
+    ? record.list.map((item: any) => ({
+        holidayId: String(item.holidayId),
+        name: item.name,
+      }))
+    : [],
+});
+
+const mapSaveRecord = (record: any) => ({
+  ...mapHolidayRecord(record),
+  year: record.year,
+  month: record.month,
+  created_at: record.created_at || null,
+  updated_at: record.updated_at || null,
 });
 
 export class HolidayAdminService {
   /**
    * One endpoint serves both calendar views:
-   * - month supplied: return every configured entry in that month (no pagination)
-   * - month omitted: return the selected year's entries with cursor pagination
+   * - month supplied: return every configured date in that month, without pagination
+   * - month omitted: return configured dates for the selected year with cursor pagination
    *
-   * Multiple entries may share the same dateKey. Annual cursor pagination uses
-   * the tuple (dateKey, _id), so entries on the same date are never skipped.
-   * availableYears is derived only from years that actually have saved records
-   * and are not earlier than the current IST year.
+   * There is exactly one MongoDB document per dateKey. Multiple holiday
+   * descriptions for that date are returned inside its `list` array.
    */
   async list(input: any = {}): Promise<any> {
     try {
@@ -69,8 +81,8 @@ export class HolidayAdminService {
       const baseQuery: Record<string, any> = { year };
       if (hasMonth) baseQuery.month = month;
 
-      // The complete month is returned in one response for calendar rendering.
-      // Cursor pagination is used only for the annual list.
+      // The complete month is returned in one response. Annual results use
+      // cursor pagination, with one item per date document.
       const limit = hasMonth
         ? undefined
         : (input.limit === undefined || input.limit === null || input.limit === ""
@@ -85,33 +97,22 @@ export class HolidayAdminService {
       }
 
       let cursorDateKey: string | null = null;
-      let cursorId: mongoose.Types.ObjectId | null = null;
       if (!hasMonth && input.cursor !== undefined && input.cursor !== null && input.cursor !== "") {
         const decoded = decodeListCursor(input.cursor);
-        const id = typeof decoded?.id === "string" ? decoded.id : "";
         if (
           !decoded ||
           Number(decoded.year) !== year ||
           typeof decoded.dateKey !== "string" ||
           !isValidDateKey(decoded.dateKey) ||
-          Number(decoded.dateKey.slice(0, 4)) !== year ||
-          !/^[a-f\d]{24}$/i.test(id)
+          Number(decoded.dateKey.slice(0, 4)) !== year
         ) {
           return failure("Invalid or mismatched holiday cursor");
         }
         cursorDateKey = decoded.dateKey;
-        cursorId = new mongoose.Types.ObjectId(id);
       }
 
       const pageQuery: Record<string, any> = { ...baseQuery };
-      if (cursorDateKey && cursorId) {
-        // Continue after the exact last item, not just after its date. This is
-        // essential when several holiday entries have the same dateKey.
-        pageQuery.$or = [
-          { dateKey: { $gt: cursorDateKey } },
-          { dateKey: cursorDateKey, _id: { $gt: cursorId } },
-        ];
-      }
+      if (cursorDateKey) pageQuery.dateKey = { $gt: cursorDateKey };
 
       const [savedYears, totalRecords, totalHolidays, totalWorkingDayOverrides, records] = await Promise.all([
         HolidayCalendarDayModel.distinct("year", { year: { $gte: currentYear } }),
@@ -120,34 +121,29 @@ export class HolidayAdminService {
         HolidayCalendarDayModel.countDocuments({ ...baseQuery, isHoliday: false }),
         hasMonth
           ? HolidayCalendarDayModel.find(pageQuery)
-              .select("dateKey year month holidayName isHoliday")
-              .sort({ dateKey: 1, _id: 1 })
+              .select("-_id dateKey year month isHoliday list")
+              .sort({ dateKey: 1 })
               .lean()
           : HolidayCalendarDayModel.find(pageQuery)
-              .select("dateKey year month holidayName isHoliday")
-              .sort({ dateKey: 1, _id: 1 })
+              .select("-_id dateKey year month isHoliday list")
+              .sort({ dateKey: 1 })
               .limit(Number(limit) + 1)
               .lean(),
       ]);
 
-      // The dropdown contains only years backed by at least one saved record.
-      // The current year is deliberately not inserted when it has no records.
-      const availableYears = [...new Set(
+      // Only years that actually contain at least one saved date are listed.
+      const availableYears: number[] = Array.from(new Set<number>(
         savedYears
-          .map(Number)
+          .map((savedYear: unknown) => Number(savedYear))
           .filter((savedYear: number) => Number.isInteger(savedYear) && savedYear >= currentYear),
-      )].sort((left, right) => left - right);
+      )).sort((left, right) => left - right);
 
       const hasNextPage = !hasMonth && records.length > Number(limit);
       const pageRecords = hasNextPage ? records.slice(0, Number(limit)) : records;
       const items = pageRecords.map(mapHolidayRecord);
       const lastRecord: any = pageRecords[pageRecords.length - 1];
       const nextCursor = !hasMonth && hasNextPage && lastRecord
-        ? encodeListCursor({
-            year,
-            dateKey: lastRecord.dateKey,
-            id: String(lastRecord._id),
-          })
+        ? encodeListCursor({ year, dateKey: lastRecord.dateKey })
         : null;
 
       return success("Holiday list fetched successfully", {
@@ -172,57 +168,111 @@ export class HolidayAdminService {
     }
   }
 
-  /** Every save creates a new entry, even when dateKey already exists. */
+  /**
+   * Add or update one holiday description inside a date document.
+   * - no holidayId: append a new list item (does not replace existing items)
+   * - holidayId supplied: update only that matching list item
+   * - isHoliday=false: set the date as a working-day override and clear its list
+   */
   async save(input: any = {}, adminId: string): Promise<any> {
     try {
       const dateKey = typeof input.dateKey === "string" ? input.dateKey.trim() : "";
       if (!isValidDateKey(dateKey)) {
         return failure("dateKey is required and must be a real date in YYYY-MM-DD format");
       }
-      const dateYear = Number(dateKey.slice(0, 4));
-      if (dateYear < 1900) return failure("dateKey year must be 1900 or later");
 
+      const [year, month] = dateKey.split("-").map(Number);
+      if (year < 1900) return failure("dateKey year must be 1900 or later");
       if (typeof input.isHoliday !== "boolean") {
         return failure("isHoliday must be true or false");
       }
-
-      let holidayName: string | null = null;
-      if (input.isHoliday) {
-        holidayName = typeof input.holidayName === "string" ? input.holidayName.trim() : "";
-        if (!holidayName) return failure("holidayName is required when isHoliday is true");
-        if (holidayName.length > 120) return failure("holidayName cannot exceed 120 characters");
-      }
-
       if (!mongoose.isValidObjectId(adminId)) {
         return failure("A valid authenticated admin is required");
       }
 
-      const [year, month] = dateKey.split("-").map(Number);
       const adminObjectId = new mongoose.Types.ObjectId(adminId);
-      // Do not upsert by dateKey: a single date may have multiple holiday names.
-      const record = await HolidayCalendarDayModel.create({
-        dateKey,
-        year,
-        month,
-        holidayName,
-        isHoliday: input.isHoliday,
-        createdBy: adminObjectId,
-        updatedBy: adminObjectId,
-      });
+      let record: any;
 
-      return success("Holiday entry added successfully", {
-        _id: String(record._id),
-        dateKey: record.dateKey,
-        year: record.year,
-        month: record.month,
-        dayOfWeek: getDayOfWeek(record.dateKey),
-        holidayName: record.isHoliday ? record.holidayName || null : null,
-        isHoliday: Boolean(record.isHoliday),
-        created_at: record.created_at || null,
-        updated_at: record.updated_at || null,
-      });
+      if (!input.isHoliday) {
+        if (input.holidayId !== undefined && input.holidayId !== null && input.holidayId !== "") {
+          return failure("holidayId cannot be supplied when setting a working day");
+        }
+
+        // An explicit working-day save intentionally clears all holiday
+        // descriptions for that date because a date cannot be both states.
+        record = await HolidayCalendarDayModel.findOneAndUpdate(
+          { dateKey },
+          {
+            $setOnInsert: { dateKey, year, month, createdBy: adminObjectId },
+            $set: { isHoliday: false, list: [], updatedBy: adminObjectId },
+          },
+          { new: true, upsert: true, runValidators: true },
+        );
+      } else {
+        const rawName = input.name ?? input.holidayName;
+        const name = typeof rawName === "string" ? rawName.trim() : "";
+        if (!name) return failure("name is required when isHoliday is true");
+        if (name.length > 120) return failure("name cannot exceed 120 characters");
+
+        if (input.holidayId !== undefined && input.holidayId !== null && input.holidayId !== "") {
+          if (!mongoose.isValidObjectId(input.holidayId)) {
+            return failure("holidayId must be a valid holiday identifier");
+          }
+          record = await HolidayCalendarDayModel.findOneAndUpdate(
+            { dateKey, "list.holidayId": new mongoose.Types.ObjectId(input.holidayId) },
+            {
+              $set: {
+                "list.$.name": name,
+                isHoliday: true,
+                updatedBy: adminObjectId,
+              },
+            },
+            { new: true, runValidators: true },
+          );
+          if (!record) {
+            return failure("The supplied holidayId was not found under this dateKey");
+          }
+        } else {
+          const holidayItem = {
+            holidayId: new mongoose.Types.ObjectId(),
+            name,
+          };
+          const update = {
+            $setOnInsert: { dateKey, year, month, createdBy: adminObjectId },
+            $set: { isHoliday: true, updatedBy: adminObjectId },
+            $push: { list: holidayItem },
+          };
+
+          try {
+            record = await HolidayCalendarDayModel.findOneAndUpdate(
+              { dateKey },
+              update,
+              { new: true, upsert: true, runValidators: true },
+            );
+          } catch (error: any) {
+            // Handle two admins adding the first holiday for the same date at
+            // nearly the same time. The unique dateKey index allows one insert;
+            // the losing upsert retries as an append to that new date document.
+            if (error?.code !== 11000) throw error;
+            record = await HolidayCalendarDayModel.findOneAndUpdate(
+              { dateKey },
+              {
+                $set: { isHoliday: true, updatedBy: adminObjectId },
+                $push: { list: holidayItem },
+              },
+              { new: true, runValidators: true },
+            );
+          }
+        }
+      }
+
+      if (!record) return failure("Unable to save holiday details");
+      return success(
+        input.isHoliday ? "Holiday details saved successfully" : "Working day saved successfully",
+        mapSaveRecord(record),
+      );
     } catch (error: any) {
-      return failure("Unable to add holiday entry", [error.message]);
+      return failure("Unable to save holiday details", [error.message]);
     }
   }
 }

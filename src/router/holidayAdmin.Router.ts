@@ -23,9 +23,9 @@ router.use((_req, res, next) => {
 router.post(
   "/admin/list",
   /* #swagger.tags = ['Holiday Admin'] */
-  /* #swagger.summary = 'Fetch monthly or yearly holiday entries with database-driven year options' */
+  /* #swagger.summary = 'Fetch monthly or yearly holiday dates with their nested holiday descriptions' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { year: 2026, month: 4, limit: 10, cursor: null } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: false, schema: { year: 2027, month: 1, limit: 10, cursor: null } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   controller.list,
@@ -34,9 +34,9 @@ router.post(
 router.post(
   "/admin/save",
   /* #swagger.tags = ['Holiday Admin'] */
-  /* #swagger.summary = 'Add a holiday or working-day entry; every request creates a new record, including for an existing date'  */
+  /* #swagger.summary = 'Append or update a holiday description for a date, or mark the date as a working day' */
   /* #swagger.security = [{ "BearerAuth": [] }] */
-  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { dateKey: '2026-04-16', holidayName: 'Pongal Leave', isHoliday: true } } */
+  /* #swagger.parameters['body'] = { in: 'body', required: true, schema: { dateKey: '2027-01-14', isHoliday: true, name: 'Pongal', holidayId: null } } */
   authClass.authMiddelware,
   requireTaskAdmin,
   controller.save,
