@@ -233,7 +233,7 @@ async changePassword(id: string,oldPassword: string,newPassword: string): Promis
 
 async getUser(id: Schema.Types.ObjectId): Promise<ResponseFormate> {
   try {
-    const user = await UserSchema.findById(id).select("mobile name role userRole image panjaythIds").populate({path: "panjaythIds",select: "constituencyId",populate: {path: "constituencyId",select: "name"}}).lean();
+    const user = await UserSchema.findById(id).select("mobile name role userRole employeeCode image panjaythIds").populate({path: "panjaythIds",select: "constituencyId",populate: {path: "constituencyId",select: "name"}}).lean();
     
     if (!user) {
       return ResponseBuilder.Success(0, "User not found", []);
@@ -244,6 +244,7 @@ async getUser(id: Schema.Types.ObjectId): Promise<ResponseFormate> {
       name: user.name,
       role: user.role,
       userRole: user.userRole,
+      employeeCode: user.employeeCode || null,
       image: user.image,
       constituencyIds
     };

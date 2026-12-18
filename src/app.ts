@@ -26,7 +26,9 @@ import attendanceAdminRouter from "./router/attendanceAdmin.Router.js";
 import noteRouter from "./router/note.Router.js";
 import calendarRouter from "./router/calendar.Router.js";
 import peopleIssueRouter from "./router/peopleIssue.Router.js";
+import holidayAdminRouter from "./router/holidayAdmin.Router.js";
 import { initializePeopleIssuesDatabase } from "./db/peopleIssuesDatabase.js";
+import { initializeHolidayDatabase } from "./db/holidayDatabase.js";
 import { startAttendanceAutoClockOutScheduler } from "./service/attendanceAutoClockOut.service.js";
 import { getApiBaseUrl } from "./helper/apiBaseUrl.js";
 // Resolve .env from the backend root, not process.cwd(). This works when
@@ -67,6 +69,7 @@ app.use('/attendance/admin', attendanceAdminRouter)
 app.use('/notes', noteRouter)
 app.use('/calendar', calendarRouter)
 app.use('/people-issues', peopleIssueRouter)
+app.use('/holiday', holidayAdminRouter)
 app.use("/",express.static("uploads"))
 
 const startServer = async () => {
@@ -93,6 +96,11 @@ const startServer = async () => {
     await initializePeopleIssuesDatabase();
   } catch (error) {
     console.error("People Issues database initialization failed:", error);
+  }
+  try {
+    await initializeHolidayDatabase();
+  } catch (error) {
+    console.error("Holiday Admin database initialization failed:", error);
   }
   app.listen(port,()=>{
     console.log(`Server is on port ${port}`)

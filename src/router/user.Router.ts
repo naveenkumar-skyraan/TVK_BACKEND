@@ -51,12 +51,15 @@ routerUser.post("/homepageApi",
     controllerUser.homePageApi
 )
 
-routerUser.get("/getUser",
-
-
+routerUser.get(
+  "/getUser",
+  /* #swagger.tags = ['User'] */
+  /* #swagger.summary = 'Get the authenticated user profile' */
+  /* #swagger.security = [{ "BearerAuth": [] }] */
+  /* #swagger.responses[200] = { description: 'User profile fetched successfully', schema: { example: { status: 1, message: 'User fetched successfully', data: { mobile: 9876543210, name: 'Arun Kumar', role: 'User', userRole: 'Volunteer', employeeCode: 'TVK001', image: null, constituencyIds: [] } } } } */
   authClass.authMiddelware,
-    //#swagger.tags = ['User']
-    controllerUser.getUser)
+  controllerUser.getUser,
+);
 
 
 export default routerUser

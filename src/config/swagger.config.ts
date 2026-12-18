@@ -47,6 +47,7 @@ async function generateSwagger() {
     "/notes/",
     "/calendar/",
     "/people-issues/",
+    "/holiday/",
   ];
 
   for (const [path, methods] of Object.entries(
@@ -67,6 +68,7 @@ async function generateSwagger() {
         operation.tags = ["People Issues Admin"];
       else if (path.startsWith("/people-issues/"))
         operation.tags = ["People Issues"];
+      else if (path.startsWith("/holiday/admin/")) operation.tags = ["Holiday Admin"];
 
       delete operation.description;
 
@@ -326,6 +328,137 @@ async function generateSwagger() {
           },
         };
   };
+
+  // Holiday Admin request/response examples are maintained here so they are
+  // preserved whenever swagger-output.json is regenerated.
+  const holidayListOperation = generated.paths?.["/holiday/admin/list"]?.post;
+  if (holidayListOperation) {
+    holidayListOperation.tags = ["Holiday Admin"];
+    holidayListOperation.summary = "Fetch monthly or yearly holiday entries with database-driven year options";
+    holidayListOperation.parameters = [{
+      name: "body",
+      in: "body",
+      required: false,
+      schema: {
+        type: "object",
+        properties: {
+          year: { type: "integer", example: 2026 },
+          month: { type: "integer", minimum: 1, maximum: 12, example: 4 },
+          limit: { type: "integer", minimum: 1, maximum: 100, example: 2 },
+          cursor: { type: "string", nullable: true, example: null },
+        },
+        example: { year: 2026, limit: 2, cursor: null },
+        "x-monthly-example": { year: 2026, month: 4 },
+      },
+    }];
+    holidayListOperation.responses ||= {};
+    holidayListOperation.responses["200"] = {
+      description: "Monthly mode: when month is supplied, every saved entry for that month is returned without pagination. Annual mode: when month is omitted, entries are cursor-paginated by dateKey and _id. Multiple entries may share the same dateKey. availableYears contains only distinct, non-past years that have saved records.",
+      schema: {
+        type: "object",
+        example: {
+          status: 1,
+          message: "Holiday list fetched successfully",
+          data: [{
+            year: 2026,
+            currentYear: 2026,
+            availableYears: [2026],
+            totalRecords: 3,
+            totalHolidays: 3,
+            totalWorkingDayOverrides: 0,
+            items: [
+              { _id: "64f000000000000000000001", dateKey: "2026-01-14", dayOfWeek: "Wednesday", holidayName: "Pongal", isHoliday: true },
+              { _id: "64f000000000000000000002", dateKey: "2026-01-14", dayOfWeek: "Wednesday", holidayName: "Tamil Festival", isHoliday: true },
+            ],
+            pagination: {
+              limit: 2,
+              nextCursor: "eyJ5ZWFyIjoyMDI2LCJkYXRlS2V5IjoiMjAyNi0wMS0xNCIsImlkIjoiNjRmMDAwMDAwMDAwMDAwMDAwMDAwMDAyIn0=",
+              hasNextPage: true,
+            },
+          }],
+        },
+      },
+      "x-monthly-example": {
+        status: 1,
+        message: "Holiday list fetched successfully",
+        data: [{
+          year: 2026,
+          month: 4,
+          monthName: "April",
+          currentYear: 2026,
+          availableYears: [2026],
+          totalRecords: 3,
+          totalHolidays: 2,
+          totalWorkingDayOverrides: 1,
+          items: [
+            { _id: "64f000000000000000000011", dateKey: "2026-04-08", dayOfWeek: "Wednesday", holidayName: null, isHoliday: false },
+            { _id: "64f000000000000000000012", dateKey: "2026-04-14", dayOfWeek: "Tuesday", holidayName: "Tamil New Year", isHoliday: true },
+            { _id: "64f000000000000000000013", dateKey: "2026-04-14", dayOfWeek: "Tuesday", holidayName: "Dr. Ambedkar Jayanti", isHoliday: true },
+          ],
+        }],
+      },
+    };
+    holidayListOperation.responses["400"] = { description: "Invalid year, month, limit or cursor" };
+  }
+
+  const holidaySaveOperation = generated.paths?.["/holiday/admin/save"]?.post;
+  if (holidaySaveOperation) {
+    holidaySaveOperation.tags = ["Holiday Admin"];
+    holidaySaveOperation.summary = "Add a holiday or working-day entry; every request creates a new record, including for an existing date";
+    holidaySaveOperation.responses ||= {};
+    holidaySaveOperation.responses["200"] = {
+      description: "A new holiday or working-day entry is created on every request. Existing entries for the same dateKey are retained and are not overwritten.",
+      schema: {
+        type: "object",
+        example: {
+          status: 1,
+          message: "Holiday entry added successfully",
+          data: [{
+            _id: "64f000000000000000000021",
+            dateKey: "2026-04-14",
+            year: 2026,
+            month: 4,
+            dayOfWeek: "Tuesday",
+            holidayName: "Tamil New Year",
+            isHoliday: true,
+            created_at: "2026-04-01T10:00:00.000Z",
+            updated_at: "2026-04-01T10:00:00.000Z",
+          }],
+        },
+      },
+      "x-second-entry-same-date-example": {
+        status: 1,
+        message: "Holiday entry added successfully",
+        data: [{
+          _id: "64f000000000000000000022",
+          dateKey: "2026-04-14",
+          year: 2026,
+          month: 4,
+          dayOfWeek: "Tuesday",
+          holidayName: "Dr. Ambedkar Jayanti",
+          isHoliday: true,
+          created_at: "2026-04-01T10:01:00.000Z",
+          updated_at: "2026-04-01T10:01:00.000Z",
+        }],
+      },
+      "x-working-day-example": {
+        status: 1,
+        message: "Holiday entry added successfully",
+        data: [{
+          _id: "64f000000000000000000023",
+          dateKey: "2026-04-08",
+          year: 2026,
+          month: 4,
+          dayOfWeek: "Wednesday",
+          holidayName: null,
+          isHoliday: false,
+          created_at: "2026-04-01T10:02:00.000Z",
+          updated_at: "2026-04-01T10:02:00.000Z",
+        }],
+      },
+    };
+    holidaySaveOperation.responses["400"] = { description: "Invalid holiday details" };
+  }
 
   // Offline batches may arrive after a tracking session is COMPLETED. The
   // capture timestamp must still fall inside the original session window.
